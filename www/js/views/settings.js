@@ -6,13 +6,14 @@
   T.V.settings = {
     title: 'הגדרות',
     tab: 'settings',
+    top: () => T.netDot(),
     render: () => {
       const me = T.D.me(), s = T.D.state || {}, v = window.TIRS_VERSION || {};
       const row = (act, ic, t1, t2, extra, cls) => '<button class="row' + (cls ? ' ' + cls : '') + '" data-act="' + act + '" data-k="s-' + act + (extra && extra.v ? extra.v : '') + '"' + (extra && extra.v ? ' data-v="' + extra.v + '"' : '') + '>' +
         '<span class="ic-box">' + T.ic(ic) + '</span><span class="grow"><span class="t1">' + t1 + '</span>' + (t2 ? '<span class="t2">' + t2 + '</span>' : '') + '</span>' + (extra && extra.side ? extra.side : '') + '</button>';
       return '<div class="page">' +
-        '<div class="list"><button class="row" data-act="go" data-v="profileEdit" data-k="s-me">' + T.avatar(me) + '<span class="grow"><span class="t1"><bdi>' + T.esc(me.n || 'בלי שם') + '</bdi>' +
-        (T.D.isAdmin() ? ' <span class="tag gold">מנהל</span>' : '') + '</span><span class="t2">' + T.esc(me.c || 'לחיצה לעריכה') + '</span></span></button></div>' +
+        '<div class="list"><button class="row" data-act="go" data-v="profileEdit" data-k="s-me" style="min-height:76px">' + T.pic(me) + '<span class="grow"><span class="t1"><bdi>' + T.esc(me.n || 'בלי שם') + '</bdi>' +
+        (T.D.isAdmin() ? ' <span class="tag gold">מנהל</span>' : '') + '</span><span class="t2" dir="auto">' + T.esc(me.ab || me.c || 'לחיצה לעריכה') + '</span></span></button></div>' +
         '<div class="section-title">הרשת' + (T.D.view && T.D.view.netName ? ' · ' + T.esc(T.D.view.netName) : '') + '</div><div class="list">' +
         row('go', 'signal', 'מצב הרשת', T.esc(T.netLine().text), { v: 'net' }) +
         row('go', 'share', 'הזמנת חברים', T.D.isAdmin() ? 'שליחת האפליקציה וקוד ההצטרפות' : 'שליחת האפליקציה בבלוטות\'', { v: 'invite' }) +

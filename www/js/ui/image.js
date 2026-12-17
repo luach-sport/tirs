@@ -21,8 +21,25 @@
     return out.length <= MAX_B64 ? out : '';
   };
 
+  /** A profile photo: the middle square, 192px, under ~11KB (it goes to everyone). */
+  const square = (img) => {
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    let size = 192, q = 0.7, out = '';
+    for (let t = 0; t < 6; t++) {
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
+      g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+      out = c.toDataURL('image/jpeg', q).split(',')[1];
+      if (out.length <= 15000) return out;
+      if (q > 0.45) q -= 0.1; else size = Math.round(size * 0.8);
+    }
+    return out.length <= 15000 ? out : '';
+  };
+
   /** Opens the phone's picture chooser. Resolves {b64, url} or null. */
-  T.pickImage = () => new Promise((resolve) => {
+  T.pickImage = (asPhoto) => new Promise((resolve) => {
     const inp = document.createElement('input');
     inp.type = 'file';
     inp.accept = 'image/*';
@@ -36,7 +53,7 @@
       r.onload = () => {
         const img = new Image();
         img.onload = () => {
-          const b64 = shrink(img);
+          const b64 = asPhoto ? square(img) : shrink(img);
           if (!b64) { T.toast('התמונה גדולה מדי'); resolve(null); return; }
           resolve({ b64, url: 'data:image/jpeg;base64,' + b64 });
         };

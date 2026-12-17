@@ -47,6 +47,6 @@
   T.A.gAutoDone = () => { T.prefs.set('autostart', true); T.R.refresh(); };
   T.A.gDone = () => {
     T.N.call('run', { on: true }).then((s) => { T.D.state = s; });
-    if (T.R.cur().p.first) T.R.go('feed', {}, { root: true }); else T.R.back();
+    if (T.R.cur().p.first) T.R.go('chats', {}, { root: true }); else T.R.back();
   };
 })();

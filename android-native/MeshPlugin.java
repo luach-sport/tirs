@@ -49,14 +49,14 @@ public class MeshPlugin extends Plugin {
     @PluginMethod public void view(PluginCall call) {
         try {
             if (mesh.node == null) { call.resolve(new JSObject()); return; }
-            call.resolve(js(mesh.node.view(call.getInt("max", 300))));
+            call.resolve(js(mesh.node.view()));
         } catch (Exception e) { fail(call, e); }
     }
 
     @PluginMethod public void chat(PluginCall call) {
         try {
             JSObject r = new JSObject();
-            r.put("items", mesh.node.chat(call.getString("with", "")));
+            r.put("items", mesh.node.chat(call.getString("chat", ""), call.getInt("max", 400)));
             call.resolve(r);
         } catch (Exception e) { fail(call, e); }
     }
@@ -82,11 +82,51 @@ public class MeshPlugin extends Plugin {
         } catch (Exception e) { fail(call, e); }
     }
 
-    @PluginMethod public void profile(PluginCall call) { act(call, () -> mesh.node.profile(call.getString("name", ""), call.getString("shiur", ""))); }
+    /** photo: Base64 JPEG, "" to remove it, or leave it out to keep the current one. */
+    @PluginMethod public void profile(PluginCall call) {
+        act(call, () -> mesh.node.profile(call.getString("name", ""), call.getString("shiur", ""), call.getString("about", ""), call.getString("photo", null)));
+    }
 
-    @PluginMethod public void post(PluginCall call) { act(call, () -> mesh.node.post(call.getString("x", ""), call.getString("i", null))); }
+    /** chat: "main", a person's id, or "g:<group>". */
+    @PluginMethod public void send(PluginCall call) {
+        act(call, () -> mesh.node.send(call.getString("chat", ""), call.getString("x", ""), call.getString("i", null), call.getString("q", null)));
+    }
 
-    @PluginMethod public void dm(PluginCall call) { act(call, () -> mesh.node.dm(call.getString("to", ""), call.getString("x", ""), call.getString("i", null))); }
+    @PluginMethod public void status(PluginCall call) {
+        act(call, () -> mesh.node.status(call.getString("x", ""), call.getString("i", null), call.getInt("bg", 0)));
+    }
+
+    @PluginMethod public void read(PluginCall call) {
+        try {
+            mesh.read(call.getString("chat", ""), call.getLong("upTo", System.currentTimeMillis()));
+            call.resolve();
+        } catch (Exception e) { fail(call, e); }
+    }
+
+    @PluginMethod public void createGroup(PluginCall call) {
+        try {
+            if (mesh.node == null) throw new IllegalStateException("not joined");
+            Env e = mesh.node.createGroup(call.getString("name", ""), list(call.getArray("members")));
+            JSONObject c = e.content(mesh.node.net.key);
+            mesh.changed();
+            JSObject r = new JSObject();
+            r.put("chat", "g:" + c.getString("g"));
+            call.resolve(r);
+        } catch (Exception e) { fail(call, e); }
+    }
+
+    @PluginMethod public void editGroup(PluginCall call) {
+        act(call, () -> mesh.node.editGroup(call.getString("g", "").replaceFirst("^g:", ""), call.getString("name", null),
+            call.getArray("members") == null ? null : list(call.getArray("members")), call.getArray("admins") == null ? null : list(call.getArray("admins"))));
+    }
+
+    @PluginMethod public void leaveGroup(PluginCall call) { act(call, () -> mesh.node.leaveGroup(call.getString("g", "").replaceFirst("^g:", ""))); }
+
+    private static List<String> list(com.getcapacitor.JSArray a) {
+        List<String> l = new ArrayList<>();
+        for (int i = 0; a != null && i < a.length(); i++) l.add(a.optString(i));
+        return l;
+    }
 
     @PluginMethod public void del(PluginCall call) { act(call, () -> mesh.node.delete(call.getString("k", ""))); }
 

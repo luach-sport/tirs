@@ -91,6 +91,10 @@ final class Mesh {
 
     private void attach(Node n) {
         node = n;
+        try {
+            JSONObject r = new JSONObject(prefs.getString("readAt", "{}"));
+            for (Iterator<String> it = r.keys(); it.hasNext(); ) { String k = it.next(); n.readAt.put(k, r.getLong(k)); }
+        } catch (Exception ignored) { }
         n.store.setSink(e -> {
             try {
                 if (log == null) log = new FileOutputStream(new File(dir, "log.jsonl"), true);
@@ -156,11 +160,22 @@ final class Mesh {
         log = null;
         node = null;
         keys = null;
+        prefs.edit().remove("readAt").apply();
         File[] fs = dir.listFiles();
         if (fs != null) for (File f : fs) f.delete();
         near.clear();
         lastSync = 0;
         refused = "";
+        changed();
+    }
+
+    /** The user saw a chat up to this time (kept for the unread counts, and "read" receipts for private chats). */
+    void read(String chat, long upTo) throws Exception {
+        if (node == null) return;
+        node.read(chat, upTo);
+        JSONObject r = new JSONObject();
+        for (Map.Entry<String, Long> e : node.readAt.entrySet()) r.put(e.getKey(), e.getValue());
+        prefs.edit().putString("readAt", r.toString()).apply();
         changed();
     }
 
@@ -236,6 +251,6 @@ final class Mesh {
     }
 
     JSONArray names() {
-        try { return node == null ? new JSONArray() : node.view(0).getJSONArray("people"); } catch (Exception e) { return new JSONArray(); }
+        try { return node == null ? new JSONArray() : node.view().getJSONArray("people"); } catch (Exception e) { return new JSONArray(); }
     }
 }

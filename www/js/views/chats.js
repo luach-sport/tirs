@@ -1,27 +1,51 @@
-/* Private conversations. */
+/* צ'אטים: the yeshiva's chat (pinned), groups and private chats, newest first – like any chat app. */
 (function () {
   'use strict';
   const T = window.T;
+
+  T.tabTop = () => T.netDot() + '<button class="tb" data-act="topMenu" aria-label="תפריט">' + T.ic('more') + '</button>';
+  T.A.topMenu = () => T.menu('', [
+    { label: 'קבוצה חדשה', ic: 'group', act: () => T.R.go('newGroup') },
+    { label: 'הזמנת חברים', ic: 'share', act: () => T.R.go('invite') },
+    { label: 'מצב הרשת', ic: 'signal', act: () => T.R.go('net') },
+    { label: 'הגדרות', ic: 'gear', act: () => T.R.go('settings', {}, { root: true }) }
+  ]);
+
+  /** "אני: ✓✓ טקסט" / "משה: טקסט" / "📷 תמונה" / "🚫 ההודעה נמחקה" */
+  T.preview = (c, isGroup) => {
+    if (!c.t) return '<span>' + (isGroup ? 'קבוצה חדשה. אפשר לכתוב' : 'עוד אין הודעות') + '</span>';
+    let who = '';
+    if (c.mine) who = isGroup ? 'אני: ' : '';
+    else if (isGroup) who = T.D.name(c.from) + ': ';
+    const ticks = c.mine && !isGroup ? T.ticks(c) : '';
+    const body = c.del ? '🚫 ההודעה נמחקה' : (c.img ? '📷 ' : '') + (c.x || (c.img ? 'תמונה' : ''));
+    return ticks + '<span dir="auto" style="overflow:hidden;text-overflow:ellipsis">' + T.esc(who + body) + '</span>';
+  };
+
+  T.chatTime = (t) => {
+    if (!t) return '';
+    const d = T.dayName(t);
+    return d === 'היום' ? T.clock(t) : d;
+  };
+
   T.V.chats = {
-    title: 'הודעות פרטיות',
+    title: "טיר'ס",
     tab: 'chats',
+    top: () => T.tabTop(),
     render: () => {
       const v = T.D.view;
-      const chats = v ? v.chats.slice().sort((a, b) => b.t - a.t) : [];
-      let html = '<div class="page">';
-      if (!(v && v.banned)) html += '<button class="btn soft" data-act="go" data-v="people" data-p=\'{"pick":true}\' data-k="newchat">' + T.ic('plus') + 'הודעה חדשה</button>';
-      if (!chats.length) {
-        html += '<div class="empty">' + T.ic('chat', 'big-i') + '<b>עוד אין הודעות פרטיות</b><span class="small">הודעה פרטית מוצפנת: היא עוברת דרך טלפונים אחרים, אבל רק מי שקיבל אותה יכול לקרוא.</span></div>';
-      } else {
-        html += '<div class="list">' + chats.map((c) => {
-          const p = T.D.person(c.with), unread = !c.mine && c.t > T.prefs.readAt(c.with);
-          const last = (c.mine ? (c.got ? '✓✓ ' : '✓ ') : '') + (c.x || (c.img ? '📷 תמונה' : ''));
-          return '<button class="row" data-act="go" data-v="chat" data-p=\'' + JSON.stringify({ with: c.with }) + '\' data-k="c' + c.with + '">' + T.avatar(p) +
-            '<span class="grow"><span class="t1"><bdi>' + T.esc(T.D.name(c.with)) + '</bdi></span><span class="t2"' + (unread ? ' style="color:var(--ink);font-weight:600"' : '') + '>' + T.esc(last) + '</span></span>' +
-            '<span class="side">' + T.esc(T.ago(c.t)) + (unread ? '<span class="badge">חדש</span>' : '') + '</span></button>';
-        }).join('') + '</div>';
-      }
-      return html + '</div>';
+      let html = T.netBar();
+      if (v && v.banned) html += '<div class="banner" style="margin:8px">מנהל הרשת חסם את החשבון הזה. אפשר לקרוא, אבל לא לשלוח.</div>';
+      html += '<div class="wa-list list-pad">' + T.D.chats().map((c) => {
+        const group = !!c.group || !!c.main;
+        return '<button class="wa-row' + (c.unread ? ' unread' : '') + '" data-act="openChat" data-id="' + T.esc(c.id) + '" data-k="c' + T.esc(c.id) + '">' +
+          T.chatPic(c.id) + '<span class="body"><span class="line1"><span class="name"><bdi>' + T.esc(T.D.chatTitle(c.id)) + '</bdi></span><span class="time">' + T.esc(T.chatTime(c.t)) + '</span></span>' +
+          '<span class="line2"><span class="prev">' + T.preview(c, group) + '</span>' +
+          (c.main ? T.ic('pin', 'pin') : '') + (c.unread ? '<span class="count">' + (c.unread > 99 ? '99+' : c.unread) + '</span>' : '') + '</span></span></button>';
+      }).join('') + '</div>';
+      if (!(v && v.banned)) html += '<button class="fab" data-act="go" data-v="contacts" data-p=\'{"pick":true}\' aria-label="צ\'אט חדש">' + T.ic('chat') + '</button>';
+      return html;
     }
   };
+  T.A.openChat = (el) => T.R.go('chat', { id: el.getAttribute('data-id') });
 })();

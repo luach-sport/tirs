@@ -47,6 +47,30 @@ public class TirsTests {
         return result[0];
     }
 
+    static String myPh(Phone p) throws Exception {
+        JSONArray ppl = p.node.view().getJSONArray("people");
+        for (int i = 0; i < ppl.length(); i++) if (ppl.getJSONObject(i).getBoolean("me")) return ppl.getJSONObject(i).getString("ph");
+        return "";
+    }
+
+    static JSONArray main(Phone p) throws Exception { return p.node.chat(Node.MAIN, 500); }
+
+    static boolean has(JSONArray a, String k) throws Exception {
+        for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("k").equals(k)) return true;
+        return false;
+    }
+
+    static JSONObject find(JSONArray a, String k) throws Exception {
+        for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("k").equals(k)) return a.getJSONObject(i);
+        return null;
+    }
+
+    static JSONObject chatRow(Phone p, String id) throws Exception {
+        JSONArray c = p.node.view().getJSONArray("chats");
+        for (int i = 0; i < c.length(); i++) if (c.getJSONObject(i).getString("id").equals(id)) return c.getJSONObject(i);
+        return null;
+    }
+
     public static void main(String[] args) throws Exception {
         System.out.println("טיר'ס – בדיקות לב הרשת");
 
@@ -79,8 +103,8 @@ public class TirsTests {
         // A meets admin, admin meets B (A and B never meet)
         check("done".equals(meet(avi, admin, 20)), "שני טלפונים מסתנכרנים (חתיכות של 20 בייט)");
         check("done".equals(meet(admin, ben, 185)), "המנהל פוגש את בן");
-        JSONObject benView = ben.node.view(100);
-        check(benView.getJSONArray("posts").length() == 1 && "שלום לכולם".equals(benView.getJSONArray("posts").getJSONObject(0).getString("x")),
+        JSONObject benView = ben.node.view();
+        check(main(ben).length() == 1 && "שלום לכולם".equals(main(ben).getJSONObject(0).getString("x")),
             "ההודעה של אבי הגיעה לבן דרך טלפון אחר");
         check("ישיבת הדוגמה".equals(benView.getString("netName")) && benView.getString("admin").equals(admin.node.id()), "בן יודע מי המנהל ומה שם הרשת");
         check(java.util.Arrays.equals(admin.node.store.digest(), ben.node.store.digest()), "אחרי המפגש יש להם אותו מצב (אין צורך להתחבר שוב)");
@@ -92,22 +116,28 @@ public class TirsTests {
         Env dm = avi.node.dm(ben.node.id(), "סוד בינינו", null);
         meet(avi, admin, 60);
         meet(admin, ben, 60);
-        JSONArray chat = ben.node.chat(avi.node.id());
+        JSONArray chat = ben.node.chat(avi.node.id(), 100);
         check(chat.length() == 1 && "סוד בינינו".equals(chat.getJSONObject(0).getString("x")), "הודעה פרטית הגיעה לבן");
-        check(admin.node.decode(admin.node.byKey(dm.key())) == null && admin.node.chat(avi.node.id()).length() == 0,
+        check(admin.node.decode(admin.node.byKey(dm.key())) == null && admin.node.chat(avi.node.id(), 100).length() == 0,
             "המנהל העביר את ההודעה הפרטית אבל לא יכול לקרוא אותה");
         Env rc = ben.node.receipts();
         check(rc != null && ben.node.receipts() == null, "בן שולח אישור קבלה פעם אחת");
         meet(ben, admin, 100);
         meet(admin, avi, 100);
-        check(avi.node.chat(ben.node.id()).getJSONObject(0).getBoolean("got"), "אבי רואה ✓✓ (נמסר)");
+        check(avi.node.chat(ben.node.id(), 100).getJSONObject(0).getBoolean("got"), "אבי רואה ✓✓ (נמסר)");
+        check(!avi.node.chat(ben.node.id(), 100).getJSONObject(0).getBoolean("read"), "עוד לא כחול (בן לא פתח)");
+        check(chatRow(ben, avi.node.id()).getInt("unread") == 1, "אצל בן: הודעה אחת שלא נקראה");
+        ben.node.read(avi.node.id(), System.currentTimeMillis());
+        check(chatRow(ben, avi.node.id()).getInt("unread") == 0, "אחרי שפתח: אין הודעות שלא נקראו");
+        meet(ben, avi, 100);
+        check(avi.node.chat(ben.node.id(), 100).getJSONObject(0).getBoolean("read"), "אבי רואה ✓✓ כחול (נקרא)");
 
         // pictures
         String img = U.b64(U.rnd(30_000));
         Env pic = chaim.node.post("תמונה", img);
         meet(chaim, ben, 180);
         check(img.equals(ben.node.image(pic.key())), "תמונה עוברת שלמה");
-        check(ben.node.view(100).getJSONArray("posts").getJSONObject(0).getBoolean("img"), "בפיד מסומן שיש תמונה (בלי לשלוח אותה למסך)");
+        check(find(main(ben), pic.key()).getBoolean("img"), "בצ'אט מסומן שיש תמונה (בלי לשלוח אותה למסך)");
 
         // wrong code
         Phone stranger = new Phone(Keys.create(), "111111111111");
@@ -142,14 +172,8 @@ public class TirsTests {
         meet(ben, admin, 100);
         admin.node.delete(benPost.key());
         meet(admin, avi, 100);
-        boolean shown = false;
-        JSONArray ap = avi.node.view(100).getJSONArray("posts");
-        for (int i = 0; i < ap.length(); i++) if (ap.getJSONObject(i).getString("k").equals(benPost.key())) shown = true;
-        check(!shown, "פוסט שהמנהל מחק נעלם אצל כולם");
-        JSONArray adm = admin.node.view(100).getJSONArray("posts");
-        boolean marked = false;
-        for (int i = 0; i < adm.length(); i++) { JSONObject p = adm.getJSONObject(i); if (p.getString("k").equals(benPost.key())) marked = p.getBoolean("del"); }
-        check(marked, "המנהל עדיין רואה אותו, מסומן כנמחק");
+        JSONObject gone = find(main(avi), benPost.key());
+        check(gone != null && gone.getBoolean("del") && !gone.has("x"), "פוסט שהמנהל מחק מופיע אצל כולם כ\"הודעה נמחקה\"");
 
         // ban
         admin.node.ban(chaim.node.id(), true);
@@ -159,7 +183,7 @@ public class TirsTests {
         int c0 = ben.node.store.count();
         check("refused banned".equals(meet(chaim, ben, 100)) && ben.node.store.count() == c0, "טלפון של מי שנחסם לא מצליח להתחבר");
         boolean hidden = true;
-        JSONArray bp = ben.node.view(100).getJSONArray("posts");
+        JSONArray bp = main(ben);
         for (int i = 0; i < bp.length(); i++) if (bp.getJSONObject(i).getString("a").equals(chaim.node.id())) hidden = false;
         check(hidden, "ההודעות של מי שנחסם מוסתרות");
         admin.node.ban(chaim.node.id(), false);
@@ -178,6 +202,67 @@ public class TirsTests {
         Env last = line.get(0).node.post("מתחילת השורה", null);
         for (int i = 0; i < 5; i++) meet(line.get(i), line.get(i + 1), 100);
         check(line.get(5).node.byKey(last.key()) != null, "הודעה עוברת שרשרת של 6 טלפונים");
+
+        // ---------- WhatsApp-like parts: groups, statuses, replies, deleting my own message, profile photo ----------
+        List<String> members = new ArrayList<>();
+        members.add(avi.node.id());
+        members.add(ben.node.id());
+        Env grp = admin.node.createGroup("שיעור ב", members);
+        String gid = "g:" + new JSONObject(U.str(U.open(Net.of(code).key, U.unb64(grp.b)))).getString("g");
+        Env gm = admin.node.send(gid, "שלום לקבוצה", null, null);
+        meet(admin, avi, 100);
+        meet(admin, chaim, 100);
+        check(chatRow(avi, gid) != null && "שיעור ב".equals(chatRow(avi, gid).getString("n")), "אבי רואה את הקבוצה ברשימת הצ'אטים");
+        check(avi.node.chat(gid, 100).length() == 1 && "שלום לקבוצה".equals(avi.node.chat(gid, 100).getJSONObject(0).getString("x")), "אבי קורא את ההודעה בקבוצה");
+        check(chatRow(chaim, gid) == null && chaim.node.decode(chaim.node.byKey(gm.key())) == null, "חיים לא בקבוצה: לא רואה אותה ולא קורא");
+        Env reply = avi.node.send(gid, "וגם לך", null, gm.key());
+        meet(avi, admin, 100);
+        JSONObject rep = find(admin.node.chat(gid, 100), reply.key());
+        check(rep != null && rep.getJSONObject("q").getString("x").equals("שלום לקבוצה"), "תשובה (ציטוט) מראה את ההודעה שעליה עונים");
+        List<String> plus = new ArrayList<>(members);
+        plus.add(chaim.node.id());
+        admin.node.editGroup(gid.substring(2), null, plus, null);
+        meet(admin, chaim, 100);
+        check(chatRow(chaim, gid) != null && chaim.node.chat(gid, 100).length() >= 1, "חיים נוסף לקבוצה ויכול לקרוא");
+        admin.node.editGroup(gid.substring(2), null, members, null);
+        Env secret = admin.node.send(gid, "רק אחרי שחיים יצא", null, null);
+        meet(admin, chaim, 100);
+        check(chaim.node.decode(chaim.node.byKey(secret.key())) == null && chatRow(chaim, gid) == null, "מי שהוצא לא קורא הודעות חדשות (מפתח חדש)");
+        avi.node.leaveGroup(gid.substring(2));
+        meet(avi, admin, 100);
+        check(!admin.node.groups().get(gid.substring(2)).members.contains(avi.node.id()), "יציאה מקבוצה");
+        boolean outsider = false;
+        try { ben.node.editGroup(gid.substring(2), "שם אחר", null, null); } catch (IllegalStateException e) { outsider = true; }
+        check(outsider, "רק מנהל הקבוצה משנה אותה");
+
+        Env st = ben.node.status("יום טוב!", null, 3);
+        meet(ben, admin, 100);
+        JSONArray sts = admin.node.view().getJSONArray("statuses");
+        boolean seenSt = false;
+        for (int i = 0; i < sts.length(); i++) if (sts.getJSONObject(i).getString("a").equals(ben.node.id())) seenSt = sts.getJSONObject(i).getJSONArray("items").getJSONObject(0).getInt("bg") == 3;
+        check(seenSt, "סטטוס מגיע לאחרים");
+        Env oldSt = Env.make(ben.node.keys, Net.of(code), ben.node.store.max(ben.node.id()) + 1, System.currentTimeMillis() - 25L * 3600 * 1000, "st", "", Net.of(code).key, new JSONObject().put("x", "ישן").put("bg", 1));
+        ben.node.store.add(oldSt, false);
+        sts = ben.node.view().getJSONArray("statuses");
+        int count = 0;
+        for (int i = 0; i < sts.length(); i++) count += sts.getJSONObject(i).getJSONArray("items").length();
+        check(count == 1, "סטטוס ישן מ-24 שעות נעלם");
+
+        Env oops = avi.node.dm(ben.node.id(), "טעות", null);
+        avi.node.delete(oops.key());
+        meet(avi, ben, 100);
+        JSONObject del = find(ben.node.chat(avi.node.id(), 100), oops.key());
+        check(del != null && del.getBoolean("del") && !del.has("x"), "מחיקת הודעה שלי אצל כולם");
+
+        String photo = U.b64(U.rnd(6000));
+        avi.node.profile("אבי", "שיעור א", "לומד בבית המדרש", photo);
+        meet(avi, ben, 100);
+        JSONArray ppl = ben.node.view().getJSONArray("people");
+        String ph = "";
+        for (int i = 0; i < ppl.length(); i++) if (ppl.getJSONObject(i).getString("id").equals(avi.node.id())) ph = ppl.getJSONObject(i).getString("ph");
+        check(!ph.isEmpty() && photo.equals(ben.node.image(ph)), "תמונת פרופיל עוברת");
+        avi.node.profile("אבי כהן", "שיעור א", "", null);
+        check(photo.equals(avi.node.image(myPh(avi))), "שינוי שם שומר את התמונה");
 
         System.out.println(passed + " עברו, " + failed + " נכשלו");
         if (failed > 0) System.exit(1);

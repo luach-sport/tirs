@@ -11,7 +11,7 @@
     return D.state.joined ? D.loadView() : null;
   });
 
-  D.loadView = () => T.N.call('view', { max: 300 }).then((v) => { D.view = v && v.people ? v : null; return D.view; });
+  D.loadView = () => T.N.call('view').then((v) => { D.view = v && v.people ? v : null; return D.view; });
 
   D.loadEnv = () => T.N.call('env').then((e) => { D.env = e || {}; return D.env; });
 
@@ -25,22 +25,42 @@
   };
 
   D.people = () => (D.view ? D.view.people : []);
-  D.person = (id) => { const p = D.people().filter((x) => x.id === id)[0]; return p || { id, n: '', c: '' }; };
-  D.name = (id) => { const p = D.person(id); return p.n || 'בחור שעוד לא נרשם'; };
+  D.person = (id) => { const p = D.people().filter((x) => x.id === id)[0]; return p || { id, n: '', c: '', ab: '' }; };
+  D.name = (id) => {
+    if (D.view && id === D.view.me) return 'אני';
+    const p = D.person(id);
+    return p.n || 'בחור שעוד לא נרשם';
+  };
   D.me = () => D.person(D.view ? D.view.me : D.state.me);
   D.isAdmin = () => !!(D.view ? D.view.amAdmin : D.state.amAdmin);
+  D.netName = () => (D.view && D.view.netName) || 'הישיבה';
 
-  D.unreadChats = () => {
-    if (!D.view) return 0;
-    return D.view.chats.filter((c) => !c.mine && c.t > T.prefs.readAt(c.with)).length;
-  };
-  D.unreadFeed = () => {
-    if (!D.view) return 0;
-    const seen = T.prefs.readAt('feed');
-    return D.view.posts.filter((p) => p.a !== D.view.me && p.t > seen && !p.del).length;
+  D.group = (id) => (D.view ? D.view.groups.filter((g) => g.id === id)[0] : null);
+  D.chatRow = (id) => (D.view ? D.view.chats.filter((c) => c.id === id)[0] : null);
+  D.chatTitle = (id) => {
+    if (id === 'main') return D.netName();
+    if (id.indexOf('g:') === 0) { const g = D.group(id); return g ? g.n : 'קבוצה'; }
+    return D.name(id);
   };
 
-  /** The picture of a post/message as a data: URL (asked from Android once, then kept). */
+  /** The chat list: the yeshiva's chat first (pinned), then the newest. */
+  D.chats = () => {
+    if (!D.view) return [];
+    const main = D.view.chats.filter((c) => c.main);
+    const rest = D.view.chats.filter((c) => !c.main).sort((a, b) => (b.t || b.created || 0) - (a.t || a.created || 0));
+    return main.concat(rest);
+  };
+
+  D.unreadChats = () => (D.view ? D.view.chats.filter((c) => c.unread > 0).length : 0);
+
+  // ---------- statuses ----------
+  D.statusSeen = (k) => !!T.prefs.get('st.' + k, false);
+  D.markStatusSeen = (k) => T.prefs.set('st.' + k, true);
+  D.myStatuses = () => { if (!D.view) return []; const s = D.view.statuses.filter((x) => x.a === D.view.me)[0]; return s ? s.items : []; };
+  D.otherStatuses = () => (D.view ? D.view.statuses.filter((x) => x.a !== D.view.me) : []);
+  D.newStatuses = () => D.otherStatuses().filter((s) => s.items.some((i) => !D.statusSeen(i.k))).length;
+
+  /** The picture of a message/status/profile as a data: URL (asked from Android once, then kept). */
   D.image = (k) => {
     if (D.images[k]) return Promise.resolve(D.images[k]);
     return T.N.call('image', { k }).then((r) => {

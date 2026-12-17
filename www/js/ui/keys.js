@@ -40,6 +40,7 @@
     if (k === 'Enter') {
       if (a && a.tagName === 'TEXTAREA') return; // new line
       if (a && a.tagName === 'INPUT') { const next = a.getAttribute('data-enter'); if (next && T.A[next]) { e.preventDefault(); T.A[next](a, e); } else { e.preventDefault(); move(1); } return; }
+      if (a && a.getAttribute('tabindex') === '0' && a.getAttribute('data-act')) { e.preventDefault(); a.click(); }
       return; // buttons press themselves
     }
     if (typing) {

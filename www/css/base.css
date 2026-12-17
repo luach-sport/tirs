@@ -87,3 +87,26 @@ h1, h2, h3, p { margin: 0; }
 .center { text-align: center; }
 .hidden { display: none !important; }
 bdi { unicode-bidi: isolate; }
+:root {
+  --chat-bg: #E7ECF2;
+  --chat-dots: rgba(31, 78, 140, 0.06);
+  --bubble-out: #D6E6FA;
+  --bubble-out-ink: #14243A;
+  --bubble-in: #FFFFFF;
+  --tick: #8C93A1;
+  --tick-read: #2F8FEA;
+  --unread: #1F6FD1;
+  --ring: #2BA35C;
+  --ring-seen: #B7BDC7;
+}
+:root[data-theme="dark"] {
+  --chat-bg: #0B1119;
+  --chat-dots: rgba(255, 255, 255, 0.025);
+  --bubble-out: #1E3A5F;
+  --bubble-out-ink: #EAF2FF;
+  --bubble-in: #1A2230;
+  --tick: #8C96A8;
+  --tick-read: #5DB3FF;
+  --unread: #5DA2F0;
+  --ring-seen: #4A5466;
+}

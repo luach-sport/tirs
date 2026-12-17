@@ -3,6 +3,7 @@ package com.luachsport.tirs;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -10,17 +11,24 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * This phone's user in the network: writes new envelopes (posts, private messages, admin actions) and turns the
- * store into what the screens show. Plain Java, no Android (tested on a PC).
+ * This phone's user in the network: writes new envelopes and turns the store into what the screens show.
+ * Chats: "main" (the whole yeshiva – type post), a person's id (type dm), "g:" + group id (type gm).
+ * Plain Java, no Android (tested on a PC).
  */
 final class Node {
-    static final int MAX_TEXT = 2000, MAX_IMAGE_B64 = 110_000;
+    static final int MAX_TEXT = 2000, MAX_IMAGE_B64 = 110_000, MAX_PHOTO_B64 = 16_000;
+    static final long STATUS_LIFE = 24L * 3600 * 1000;
+    static final String MAIN = "main";
 
     final Keys keys;
     final Net net;
     final Store store;
+    /** chat → the time of the newest message the user has seen there (kept by Mesh in the phone's settings). */
+    final Map<String, Long> readAt = new HashMap<>();
     private final Map<String, JSONObject> seen = new HashMap<>();
     private final Set<String> undecodable = new HashSet<>();
+    private Groups groups;
+    private int groupsAt = -1;
 
     Node(Keys keys, Net net, Store store) {
         this.keys = keys;
@@ -32,7 +40,9 @@ final class Node {
 
     boolean amAdmin() { return keys.id.equals(store.adminId()) || (store.adminId() == null && net.isAdminKey(keys.pubDer)); }
 
-    // ---------- writing ----------
+    // =====================================================================================================
+    // writing
+    // =====================================================================================================
     private synchronized Env write(String type, String to, byte[] bodyKey, JSONObject content) {
         if (store.isBanned(keys.id)) throw new IllegalStateException("blocked");
         Env e = Env.make(keys, net, store.max(keys.id) + 1, System.currentTimeMillis(), type, to, bodyKey, content);
@@ -45,24 +55,58 @@ final class Node {
         return write("gen", "", net.key, new JSONObject().put("n", clip(netName, 60)));
     }
 
-    Env profile(String name, String shiur) throws Exception {
-        return write("prof", "", net.key, new JSONObject().put("n", clip(name, 40)).put("c", clip(shiur, 40)));
+    /** Name, shiur, "about" line and a small photo (null photo = keep the one I had, "" = remove it). */
+    Env profile(String name, String shiur, String about, String photo) throws Exception {
+        JSONObject c = new JSONObject().put("n", clip(name, 40)).put("c", clip(shiur, 40)).put("ab", clip(about, 140));
+        if (photo == null) photo = myPhoto();
+        if (photo != null && !photo.isEmpty()) {
+            if (photo.length() > MAX_PHOTO_B64) throw new IllegalStateException("photo too big");
+            c.put("i", photo);
+        }
+        return write("prof", "", net.key, c);
     }
 
-    Env post(String text, String imgB64) throws Exception {
-        return write("post", "", net.key, content(text, imgB64));
+    Env profile(String name, String shiur) throws Exception { return profile(name, shiur, "", ""); }
+
+    private String myPhoto() {
+        Env last = null;
+        for (Env e : store.all()) if ("prof".equals(e.y) && e.a.equals(keys.id)) last = e;
+        return last == null ? null : image(last.key());
     }
 
-    Env dm(String to, String text, String imgB64) throws Exception {
-        byte[] pub = store.pubOf(to);
+    /** A message in a chat: "main", a person's id, or "g:<group>". quote = the key of the message it answers. */
+    Env send(String chat, String text, String img, String quote) throws Exception {
+        JSONObject c = content(text, img, MAX_IMAGE_B64);
+        if (quote != null && !quote.isEmpty()) c.put("q", quote);
+        if (MAIN.equals(chat)) return write("post", "", net.key, c);
+        if (chat.startsWith("g:")) {
+            String g = chat.substring(2);
+            Group gr = groups().get(g);
+            if (gr == null || !gr.members.contains(keys.id) || gr.myKey == null) throw new IllegalStateException("not in group");
+            return write("gm", "g" + g + ":" + gr.version, gr.myKey, c);
+        }
+        byte[] pub = store.pubOf(chat);
         if (pub == null) throw new IllegalStateException("unknown person");
-        return write("dm", to, keys.dmKey(pub, net.key), content(text, imgB64));
+        return write("dm", chat, keys.dmKey(pub, net.key), c);
     }
 
+    Env post(String text, String img) throws Exception { return send(MAIN, text, img, null); }
+
+    Env dm(String to, String text, String img) throws Exception { return send(to, text, img, null); }
+
+    /** A status for 24 hours: text on a coloured background, or a picture with a caption. */
+    Env status(String text, String img, int bg) throws Exception {
+        JSONObject c = content(text, img, MAX_IMAGE_B64).put("bg", bg);
+        return write("st", "", net.key, c);
+    }
+
+    /** Deletes my own message (any kind), or – the admin – anything in the main chat and any status. */
     Env delete(String key) throws Exception {
         Env target = byKey(key);
-        if (target == null) throw new IllegalStateException("no such post");
-        if (!target.a.equals(keys.id) && !amAdmin()) throw new IllegalStateException("not allowed");
+        if (target == null) throw new IllegalStateException("no such message");
+        boolean mine = target.a.equals(keys.id);
+        boolean adminCan = amAdmin() && ("post".equals(target.y) || "st".equals(target.y));
+        if (!mine && !adminCan) throw new IllegalStateException("not allowed");
         return write("del", "", net.key, new JSONObject().put("r", key));
     }
 
@@ -71,27 +115,98 @@ final class Node {
         return write(on ? "ban" : "unban", "", net.key, new JSONObject().put("u", user));
     }
 
-    /** One "rc" that says which private messages reached me, so the sender sees ✓✓. Null when nothing is new. */
-    synchronized Env receipts() throws Exception {
-        Set<String> acked = new HashSet<>();
-        List<String> todo = new ArrayList<>();
-        for (Env e : store.all()) {
-            if ("rc".equals(e.y) && e.a.equals(keys.id)) {
-                JSONObject c = decode(e);
-                JSONArray r = c == null ? null : c.optJSONArray("r");
-                for (int i = 0; r != null && i < r.length(); i++) acked.add(r.optString(i));
-            }
-        }
-        for (Env e : store.all()) if ("dm".equals(e.y) && keys.id.equals(e.o) && !acked.contains(e.key())) todo.add(e.key());
-        if (todo.isEmpty()) return null;
-        JSONArray r = new JSONArray();
-        for (int i = Math.max(0, todo.size() - 200); i < todo.size(); i++) r.put(todo.get(i));
-        return write("rc", "", net.key, new JSONObject().put("r", r));
+    // ---------- groups ----------
+    /** A new group: I am its admin; every member gets the group's key, locked with the key we two share. */
+    Env createGroup(String name, List<String> members) throws Exception {
+        String g = U.hex(U.rnd(8), 8);
+        Set<String> m = new java.util.LinkedHashSet<>(members);
+        m.add(keys.id);
+        Set<String> ad = new HashSet<>();
+        ad.add(keys.id);
+        return writeGroup(g, clip(name, 50), m, ad, 1, U.rnd(32));
     }
 
-    private static JSONObject content(String text, String img) throws Exception {
+    /** Changes a group (only its admins): name, members (adding keeps the key, removing makes a new one), admins. */
+    Env editGroup(String g, String name, List<String> members, List<String> admins) throws Exception {
+        Group gr = groups().get(g);
+        if (gr == null || !gr.admins.contains(keys.id)) throw new IllegalStateException("not group admin");
+        Set<String> m = new java.util.LinkedHashSet<>(members == null ? gr.members : members);
+        m.add(keys.id);
+        Set<String> ad = new HashSet<>(admins == null ? gr.admins : admins);
+        ad.retainAll(m);
+        if (ad.isEmpty()) ad.add(keys.id);
+        boolean removed = gr.someoneLeft;
+        for (String old : gr.members) if (!m.contains(old)) removed = true;
+        byte[] key = removed || gr.myKey == null ? U.rnd(32) : gr.myKey;
+        return writeGroup(g, name == null ? gr.name : clip(name, 50), m, ad, gr.version + 1, key);
+    }
+
+    private Env writeGroup(String g, String name, Set<String> members, Set<String> admins, int version, byte[] gkey) throws Exception {
+        JSONObject wrapped = new JSONObject();
+        for (String id : members) {
+            byte[] pub = id.equals(keys.id) ? keys.pubDer : store.pubOf(id);
+            if (pub == null) continue;
+            wrapped.put(id, U.b64(U.seal(keys.dmKey(pub, net.key), gkey)));
+        }
+        JSONObject c = new JSONObject().put("g", g).put("n", name).put("v", version)
+            .put("m", new JSONArray(members)).put("ad", new JSONArray(admins)).put("k", wrapped);
+        return write("grp", "", net.key, c);
+    }
+
+    /** Leaving a group (members see "left"); the admins make a new key the next time they change it. */
+    Env leaveGroup(String g) throws Exception {
+        Group gr = groups().get(g);
+        if (gr == null || !gr.members.contains(keys.id)) throw new IllegalStateException("not in group");
+        if (gr.admins.contains(keys.id) && gr.admins.size() == 1 && gr.members.size() > 1) {
+            List<String> m = new ArrayList<>(gr.members);
+            m.remove(keys.id);
+            List<String> ad = new ArrayList<>();
+            ad.add(m.get(0));
+            editGroup(g, null, new ArrayList<>(gr.members), ad); // hand the group over first
+        }
+        return write("gl", "", net.key, new JSONObject().put("g", g));
+    }
+
+    // ---------- receipts ----------
+    /** One "rc" that says which private messages reached me (✓✓). Null when nothing is new. */
+    synchronized Env receipts() throws Exception {
+        Set<String> acked = myReceipts("rc");
+        List<String> todo = new ArrayList<>();
+        for (Env e : store.all()) if ("dm".equals(e.y) && keys.id.equals(e.o) && !acked.contains(e.key())) todo.add(e.key());
+        return todo.isEmpty() ? null : write("rc", "", net.key, new JSONObject().put("r", last(todo, 200)));
+    }
+
+    /** The user opened a chat: remember it, and tell the other person his messages were read (blue ✓✓). */
+    synchronized Env read(String chat, long upTo) throws Exception {
+        Long had = readAt.get(chat);
+        if (had == null || upTo > had) readAt.put(chat, upTo);
+        if (MAIN.equals(chat) || chat.startsWith("g:")) return null;
+        Set<String> done = myReceipts("rd");
+        List<String> todo = new ArrayList<>();
+        for (Env e : store.all()) if ("dm".equals(e.y) && keys.id.equals(e.o) && chat.equals(e.a) && !done.contains(e.key())) todo.add(e.key());
+        return todo.isEmpty() ? null : write("rd", "", net.key, new JSONObject().put("r", last(todo, 200)));
+    }
+
+    private Set<String> myReceipts(String type) {
+        Set<String> s = new HashSet<>();
+        for (Env e : store.all()) {
+            if (!type.equals(e.y) || !e.a.equals(keys.id)) continue;
+            JSONObject c = decode(e);
+            JSONArray r = c == null ? null : c.optJSONArray("r");
+            for (int i = 0; r != null && i < r.length(); i++) s.add(r.optString(i));
+        }
+        return s;
+    }
+
+    private static JSONArray last(List<String> l, int n) {
+        JSONArray r = new JSONArray();
+        for (int i = Math.max(0, l.size() - n); i < l.size(); i++) r.put(l.get(i));
+        return r;
+    }
+
+    private static JSONObject content(String text, String img, int maxImg) throws Exception {
         String x = clip(text, MAX_TEXT);
-        if (img != null && img.length() > MAX_IMAGE_B64) throw new IllegalStateException("image too big");
+        if (img != null && img.length() > maxImg) throw new IllegalStateException("image too big");
         if (x.isEmpty() && (img == null || img.isEmpty())) throw new IllegalStateException("empty");
         JSONObject c = new JSONObject().put("x", x);
         if (img != null && !img.isEmpty()) c.put("i", img);
@@ -103,142 +218,294 @@ final class Node {
         return s.length() > n ? s.substring(0, n) : s;
     }
 
-    // ---------- reading ----------
+    // =====================================================================================================
+    // groups, rebuilt from the "grp" and "gl" envelopes whenever the store grew
+    // =====================================================================================================
+    static final class Group {
+        String id, name = "", by = "";
+        int version;
+        long created, changed;
+        Set<String> members = new java.util.LinkedHashSet<>(), admins = new HashSet<>(), left = new HashSet<>();
+        boolean someoneLeft;
+        byte[] myKey;
+        final Map<Integer, byte[]> keysByVersion = new HashMap<>();
+    }
+
+    private static final class Groups extends HashMap<String, Group> { }
+
+    synchronized Map<String, Group> groups() {
+        if (groups != null && groupsAt == store.count()) return groups;
+        Groups gs = new Groups();
+        for (Env e : store.all()) {
+            if (!"grp".equals(e.y) && !"gl".equals(e.y)) continue;
+            JSONObject c = e.content(net.key);
+            if (c == null) continue;
+            String g = c.optString("g");
+            Group gr = gs.get(g);
+            if ("gl".equals(e.y)) {
+                if (gr != null && gr.members.remove(e.a)) { gr.admins.remove(e.a); gr.left.add(e.a); gr.someoneLeft = true; gr.changed = Math.max(gr.changed, e.t); }
+                continue;
+            }
+            int v = c.optInt("v");
+            if (gr == null) {
+                if (v != 1) continue;
+                gr = new Group();
+                gr.id = g;
+                gr.by = e.a;
+                gr.created = e.t;
+                gs.put(g, gr);
+            } else if (!gr.admins.contains(e.a) || v <= gr.version) continue;
+            gr.version = v;
+            gr.name = c.optString("n");
+            gr.changed = Math.max(gr.changed, e.t);
+            gr.members = toSet(c.optJSONArray("m"));
+            gr.admins = toSet(c.optJSONArray("ad"));
+            gr.left.removeAll(gr.members);
+            gr.someoneLeft = false;
+            JSONObject k = c.optJSONObject("k");
+            String mine = k == null ? null : k.optString(keys.id, null);
+            if (mine != null) {
+                byte[] pub = U.unb64(e.k);
+                byte[] key = U.open(keys.dmKey(pub, net.key), U.unb64(mine));
+                if (key != null) { gr.keysByVersion.put(v, key); gr.myKey = key; }
+            } else gr.myKey = null;
+        }
+        groups = gs;
+        groupsAt = store.count();
+        return gs;
+    }
+
+    private static Set<String> toSet(JSONArray a) {
+        Set<String> s = new java.util.LinkedHashSet<>();
+        for (int i = 0; a != null && i < a.length(); i++) s.add(a.optString(i));
+        return s;
+    }
+
+    /** "g<id>:<version>" → [id, version] */
+    private static String[] groupOf(Env e) {
+        if (e.o == null || !e.o.startsWith("g")) return null;
+        int c = e.o.indexOf(':');
+        return c < 0 ? null : new String[] { e.o.substring(1, c), e.o.substring(c + 1) };
+    }
+
+    // =====================================================================================================
+    // reading
+    // =====================================================================================================
     Env byKey(String key) {
         int c = key == null ? -1 : key.lastIndexOf(':');
         if (c < 0) return null;
         try { return store.get(key.substring(0, c), Integer.parseInt(key.substring(c + 1))); } catch (Exception e) { return null; }
     }
 
-    /** The content (null for other people's private messages), remembered after the first time. */
+    private byte[] keyFor(Env e) {
+        if ("dm".equals(e.y)) {
+            String other = e.a.equals(keys.id) ? e.o : keys.id.equals(e.o) ? e.a : null;
+            byte[] pub = other == null ? null : store.pubOf(other);
+            return pub == null ? null : keys.dmKey(pub, net.key);
+        }
+        if ("gm".equals(e.y)) {
+            String[] g = groupOf(e);
+            Group gr = g == null ? null : groups().get(g[0]);
+            try { return gr == null ? null : gr.keysByVersion.get(Integer.parseInt(g[1])); } catch (Exception x) { return null; }
+        }
+        return net.key;
+    }
+
+    /** The content with the right key; group messages try every key of the group this phone has. */
+    private JSONObject open(Env e) {
+        if (!"gm".equals(e.y)) return e.content(keyFor(e));
+        byte[] exact = keyFor(e);
+        JSONObject c = exact == null ? null : e.content(exact);
+        if (c != null) return c;
+        String[] g = groupOf(e);
+        Group gr = g == null ? null : groups().get(g[0]);
+        if (gr == null) return null;
+        for (byte[] k : gr.keysByVersion.values()) { c = e.content(k); if (c != null) return c; }
+        return null;
+    }
+
+    /** The content without its picture (null when this phone has no key for it), remembered after the first time. */
     synchronized JSONObject decode(Env e) {
         String k = e.key();
         JSONObject c = seen.get(k);
         if (c != null || undecodable.contains(k)) return c;
-        byte[] key;
-        if ("dm".equals(e.y)) {
-            String other = e.a.equals(keys.id) ? e.o : keys.id.equals(e.o) ? e.a : null;
-            byte[] pub = other == null ? null : store.pubOf(other);
-            key = pub == null ? null : keys.dmKey(pub, net.key);
-        } else key = net.key;
-        c = e.content(key);
-        if (c == null) { undecodable.add(k); return null; }
-        if (c.has("i")) c = copyWithout(c, "i", true);
+        c = open(e);
+        if (c == null) {
+            if (!"gm".equals(e.y)) undecodable.add(k); // a group key may still arrive
+            return null;
+        }
+        if (c.has("i")) c = copyWithout(c, "i");
         seen.put(k, c);
         return c;
     }
 
-    private static JSONObject copyWithout(JSONObject c, String field, boolean flag) {
+    private static JSONObject copyWithout(JSONObject c, String field) {
         JSONObject o = new JSONObject();
         try {
-            for (java.util.Iterator<String> it = c.keys(); it.hasNext(); ) { String n = it.next(); if (!n.equals(field)) o.put(n, c.get(n)); }
-            if (flag) o.put("img", true);
+            for (Iterator<String> it = c.keys(); it.hasNext(); ) { String n = it.next(); if (!n.equals(field)) o.put(n, c.get(n)); }
+            o.put("img", true);
         } catch (Exception ignored) { }
         return o;
     }
 
-    /** The picture of a post or private message (Base64 JPEG), read only when the screen shows it. */
+    /** The picture of a message, status or profile (Base64 JPEG), read only when a screen shows it. */
     String image(String key) {
         Env e = byKey(key);
         if (e == null) return null;
-        if ("dm".equals(e.y) && !keys.id.equals(e.a) && !keys.id.equals(e.o)) return null;
-        byte[] k = net.key;
-        if ("dm".equals(e.y)) {
-            String other = e.a.equals(keys.id) ? e.o : e.a;
-            byte[] pub = store.pubOf(other);
-            k = pub == null ? null : keys.dmKey(pub, net.key);
-        }
-        JSONObject c = e.content(k);
+        JSONObject c = open(e);
         return c == null ? null : c.optString("i", null);
     }
 
-    /** Everything the screens need except pictures and private conversations. */
-    synchronized JSONObject view(int maxPosts) throws Exception {
+    /** Which chat an envelope belongs to, from my point of view (null = not a chat message, or not for me). */
+    private String chatOf(Env e) {
+        switch (e.y) {
+            case "post": return MAIN;
+            case "dm": return e.a.equals(keys.id) ? e.o : keys.id.equals(e.o) ? e.a : null;
+            case "gm": { String[] g = groupOf(e); return g == null ? null : "g:" + g[0]; }
+            default: return null;
+        }
+    }
+
+    /** Everything the screens need except pictures and the messages inside each chat. */
+    synchronized JSONObject view() throws Exception {
         String admin = store.adminId();
+        boolean iAmAdmin = amAdmin();
+        long now = System.currentTimeMillis();
         Map<String, JSONObject> people = new HashMap<>();
-        Set<String> deleted = new HashSet<>(), acked = new HashSet<>();
+        Set<String> deleted = new HashSet<>(), got = new HashSet<>(), read = new HashSet<>();
         String netName = "";
-        List<Env> posts = new ArrayList<>();
-        Map<String, Env> lastDm = new HashMap<>();
-        Map<String, Integer> dmCount = new HashMap<>();
+        Map<String, Env> lastIn = new HashMap<>();
+        Map<String, Integer> unread = new HashMap<>();
+        Map<String, JSONArray> statuses = new HashMap<>();
+        List<Env> chatMsgs = new ArrayList<>();
+        Map<String, Group> gs = groups();
         for (Env e : store.all()) {
             JSONObject p = people.get(e.a);
-            if (p == null) { p = new JSONObject().put("id", e.a).put("n", "").put("c", "").put("t", 0L).put("posts", 0); people.put(e.a, p); }
+            if (p == null) { p = new JSONObject().put("id", e.a).put("n", "").put("c", "").put("ab", "").put("t", 0L).put("ph", ""); people.put(e.a, p); }
             if (e.t > p.optLong("t")) p.put("t", e.t);
             JSONObject c = decode(e);
             if (c == null) continue;
             switch (e.y) {
                 case "gen": if (e.a.equals(admin)) netName = c.optString("n"); break;
-                case "prof": p.put("n", c.optString("n")).put("c", c.optString("c")); break;
-                case "post": posts.add(e); p.put("posts", p.optInt("posts") + 1); break;
+                case "prof": p.put("n", c.optString("n")).put("c", c.optString("c")).put("ab", c.optString("ab")).put("ph", c.optBoolean("img") ? e.key() : ""); break;
                 case "del": {
                     Env target = byKey(c.optString("r"));
-                    if (target != null && (target.a.equals(e.a) || e.a.equals(admin))) deleted.add(target.key());
+                    if (target != null && (target.a.equals(e.a) || (e.a.equals(admin) && ("post".equals(target.y) || "st".equals(target.y))))) deleted.add(target.key());
                     break;
                 }
-                case "rc": {
+                case "rc": case "rd": {
                     JSONArray r = c.optJSONArray("r");
-                    for (int i = 0; r != null && i < r.length(); i++) acked.add(r.optString(i));
+                    for (int i = 0; r != null && i < r.length(); i++) { got.add(r.optString(i)); if ("rd".equals(e.y)) read.add(r.optString(i)); }
                     break;
                 }
-                case "dm": {
-                    String other = e.a.equals(keys.id) ? e.o : e.a;
-                    lastDm.put(other, e);
-                    Integer n = dmCount.get(other);
-                    dmCount.put(other, n == null ? 1 : n + 1);
-                    break;
-                }
+                case "post": case "dm": case "gm": chatMsgs.add(e); break;
                 default: break;
             }
         }
-        boolean iAmAdmin = amAdmin();
+        for (Env e : store.all()) {
+            if (!"st".equals(e.y) || now - e.t > STATUS_LIFE || deleted.contains(e.key())) continue;
+            if (store.isBanned(e.a) && !iAmAdmin) continue;
+            JSONObject c = decode(e);
+            if (c == null) continue;
+            JSONArray l = statuses.get(e.a);
+            if (l == null) { l = new JSONArray(); statuses.put(e.a, l); }
+            l.put(new JSONObject().put("k", e.key()).put("t", e.t).put("x", c.optString("x")).put("img", c.optBoolean("img")).put("bg", c.optInt("bg")));
+        }
+        Map<String, Env> last = new HashMap<>();
+        for (Env e : chatMsgs) {
+            String chat = chatOf(e);
+            if (chat == null) continue;
+            if (store.isBanned(e.a) && !iAmAdmin) continue;
+            last.put(chat, e);
+            Long seenUpTo = readAt.get(chat);
+            if (!e.a.equals(keys.id) && !deleted.contains(e.key()) && (seenUpTo == null || e.t > seenUpTo)) {
+                Integer n = unread.get(chat);
+                unread.put(chat, n == null ? 1 : n + 1);
+            }
+        }
+
         JSONArray pl = new JSONArray();
         for (JSONObject p : people.values()) {
             String id = p.getString("id");
             if (p.optString("n").isEmpty() && !id.equals(keys.id)) continue;
+            if (store.isBanned(id) && !iAmAdmin) continue;
             p.put("ban", store.isBanned(id)).put("adm", id.equals(admin)).put("me", id.equals(keys.id));
             pl.put(p);
         }
-        JSONArray ps = new JSONArray();
-        for (int i = posts.size() - 1; i >= 0 && ps.length() < maxPosts; i--) {
-            Env e = posts.get(i);
-            boolean del = deleted.contains(e.key());
-            if (store.isBanned(e.a) && !iAmAdmin) continue;
-            if (del && !iAmAdmin) continue;
-            JSONObject c = decode(e);
-            ps.put(new JSONObject().put("k", e.key()).put("a", e.a).put("t", e.t).put("x", c.optString("x"))
-                .put("img", c.optBoolean("img")).put("del", del).put("ban", store.isBanned(e.a)));
-        }
+
         JSONArray chats = new JSONArray();
-        for (Map.Entry<String, Env> d : lastDm.entrySet()) {
-            Env e = d.getValue();
-            if (store.isBanned(d.getKey()) && !iAmAdmin) continue;
-            JSONObject c = decode(e);
-            chats.put(new JSONObject().put("with", d.getKey()).put("t", e.t).put("x", c.optString("x")).put("img", c.optBoolean("img"))
-                .put("mine", e.a.equals(keys.id)).put("got", acked.contains(e.key())).put("n", dmCount.get(d.getKey())));
+        Env lm = last.get(MAIN);
+        chats.put(chatRow(MAIN, netName.isEmpty() ? "הישיבה" : netName, lm, deleted, got, read, unread).put("main", true));
+        for (Group gr : gs.values()) {
+            if (!gr.members.contains(keys.id)) continue;
+            String id = "g:" + gr.id;
+            chats.put(chatRow(id, gr.name, last.get(id), deleted, got, read, unread).put("group", true).put("created", gr.created));
         }
+        for (Map.Entry<String, Env> d : last.entrySet()) {
+            if (MAIN.equals(d.getKey()) || d.getKey().startsWith("g:")) continue;
+            chats.put(chatRow(d.getKey(), "", d.getValue(), deleted, got, read, unread));
+        }
+
+        JSONArray groupsOut = new JSONArray();
+        for (Group gr : gs.values()) {
+            if (!gr.members.contains(keys.id)) continue;
+            groupsOut.put(new JSONObject().put("id", "g:" + gr.id).put("n", gr.name).put("m", new JSONArray(gr.members)).put("ad", new JSONArray(gr.admins))
+                .put("by", gr.by).put("created", gr.created).put("left", new JSONArray(gr.left)));
+        }
+
+        JSONArray st = new JSONArray();
+        for (Map.Entry<String, JSONArray> s : statuses.entrySet()) st.put(new JSONObject().put("a", s.getKey()).put("items", s.getValue()));
+
         return new JSONObject().put("me", keys.id).put("admin", admin == null ? (iAmAdmin ? keys.id : "") : admin)
             .put("amAdmin", iAmAdmin).put("banned", store.isBanned(keys.id)).put("netName", netName)
-            .put("people", pl).put("posts", ps).put("chats", chats).put("count", store.count());
+            .put("people", pl).put("chats", chats).put("groups", groupsOut).put("statuses", st).put("count", store.count());
     }
 
-    /** The private conversation with one person, oldest first. */
-    synchronized JSONArray chat(String with) throws Exception {
-        Set<String> acked = new HashSet<>();
+    private JSONObject chatRow(String id, String name, Env e, Set<String> deleted, Set<String> got, Set<String> read, Map<String, Integer> unread) throws Exception {
+        JSONObject r = new JSONObject().put("id", id).put("n", name).put("unread", unread.containsKey(id) ? unread.get(id) : 0);
+        if (e == null) return r.put("t", 0L);
+        JSONObject c = decode(e);
+        boolean del = deleted.contains(e.key());
+        return r.put("t", e.t).put("from", e.a).put("mine", e.a.equals(keys.id)).put("del", del)
+            .put("x", del || c == null ? "" : c.optString("x")).put("img", !del && c != null && c.optBoolean("img"))
+            .put("got", got.contains(e.key())).put("read", read.contains(e.key()));
+    }
+
+    /** The messages of one chat, oldest first (the newest `max`). */
+    synchronized JSONArray chat(String chat, int max) throws Exception {
+        String admin = store.adminId();
+        boolean iAmAdmin = amAdmin();
+        Set<String> deleted = new HashSet<>(), got = new HashSet<>(), read = new HashSet<>();
         List<Env> msgs = new ArrayList<>();
         for (Env e : store.all()) {
-            if ("rc".equals(e.y) && e.a.equals(with)) {
+            if ("del".equals(e.y)) {
+                JSONObject c = decode(e);
+                Env target = c == null ? null : byKey(c.optString("r"));
+                if (target != null && (target.a.equals(e.a) || (e.a.equals(admin) && "post".equals(target.y)))) deleted.add(target.key());
+            } else if ("rc".equals(e.y) || "rd".equals(e.y)) {
+                if (MAIN.equals(chat) || chat.startsWith("g:") || !e.a.equals(chat)) continue;
                 JSONObject c = decode(e);
                 JSONArray r = c == null ? null : c.optJSONArray("r");
-                for (int i = 0; r != null && i < r.length(); i++) acked.add(r.optString(i));
-            } else if ("dm".equals(e.y) && ((e.a.equals(keys.id) && with.equals(e.o)) || (e.a.equals(with) && keys.id.equals(e.o)))) msgs.add(e);
+                for (int i = 0; r != null && i < r.length(); i++) { got.add(r.optString(i)); if ("rd".equals(e.y)) read.add(r.optString(i)); }
+            } else if (chat.equals(chatOf(e))) msgs.add(e);
         }
         JSONArray out = new JSONArray();
-        for (Env e : msgs) {
+        for (int i = Math.max(0, msgs.size() - max); i < msgs.size(); i++) {
+            Env e = msgs.get(i);
+            if (store.isBanned(e.a) && !iAmAdmin) continue;
             JSONObject c = decode(e);
-            if (c == null) continue;
-            out.put(new JSONObject().put("k", e.key()).put("t", e.t).put("x", c.optString("x")).put("img", c.optBoolean("img"))
-                .put("mine", e.a.equals(keys.id)).put("got", acked.contains(e.key())));
+            boolean del = deleted.contains(e.key());
+            if (c == null && !del) continue;
+            JSONObject m = new JSONObject().put("k", e.key()).put("a", e.a).put("t", e.t).put("mine", e.a.equals(keys.id)).put("del", del)
+                .put("ban", store.isBanned(e.a)).put("got", got.contains(e.key())).put("read", read.contains(e.key()));
+            if (!del && c != null) {
+                m.put("x", c.optString("x")).put("img", c.optBoolean("img"));
+                String q = c.optString("q", "");
+                Env qe = q.isEmpty() ? null : byKey(q);
+                JSONObject qc = qe == null ? null : decode(qe);
+                if (qc != null && !deleted.contains(q)) m.put("q", new JSONObject().put("k", q).put("a", qe.a).put("x", qc.optString("x")).put("img", qc.optBoolean("img")));
+            }
+            out.put(m);
         }
         return out;
     }

@@ -18,12 +18,17 @@
     return { cls: 'ok', text: 'מחפש טלפונים בסביבה…' + when };
   };
 
-  T.statusStrip = () => {
+  /** A thin warning line on the main screens, only when something needs fixing. */
+  T.netBar = () => {
     const l = T.netLine();
-    return '<button class="status ' + l.cls + '" data-act="go" data-v="net" data-k="status"><span class="dot"></span><span class="txt">' + T.esc(l.text) + '</span>' + T.ic('signal') + '</button>';
+    if (l.cls === 'ok') return '';
+    return '<button class="netbar ' + l.cls + '" data-act="go" data-v="net" data-k="netbar">' + T.ic(l.cls === 'bad' ? 'bt' : 'signal') + '<span class="grow">' + T.esc(l.text) + '</span></button>';
   };
 
-  T.imgSlot = (k) => '<button class="post-img" data-act="openImg" data-img="' + T.esc(k) + '" aria-label="תמונה, לחיצה להגדלה"><span class="wait">טוען תמונה…</span></button>';
+  /** The dot in the top bar: green = the network works on this phone. */
+  T.netDot = () => '<button class="tb" data-act="go" data-v="net" aria-label="מצב הרשת: ' + T.esc(T.netLine().text) + '"><span class="top-dot ' + T.netLine().cls + '"></span></button>';
+
+  T.imgSlot = (k) => '<button class="photo" data-act="openImg" data-img="' + T.esc(k) + '" aria-label="תמונה, לחיצה להגדלה"><span class="wait">טוען תמונה…</span></button>';
 
   /** Fills the picture slots on the screen, one after another. */
   T.loadImages = (root) => {
@@ -41,32 +46,4 @@
   };
   T.A.openImg = (el) => { const img = T.$('img', el); if (img) T.viewer(img.src); };
 
-  T.postCard = (p) => {
-    const who = T.D.person(p.a);
-    const tags = (who.adm ? ' <span class="tag gold">מנהל</span>' : '') + (p.del ? ' <span class="tag red">נמחק</span>' : '') + (p.ban ? ' <span class="tag red">חסום</span>' : '');
-    return '<article class="card post' + (p.del ? ' deleted' : '') + '">' +
-      '<div class="post-head">' + T.avatar(who) +
-      '<div class="who"><span class="name"><bdi>' + T.esc(T.D.name(p.a)) + '</bdi>' + tags + '</span>' +
-      '<span class="meta">' + T.esc(who.c ? who.c + ' · ' : '') + T.ago(p.t) + '</span></div>' +
-      '<button class="more-btn" data-act="postMenu" data-k="' + T.esc(p.k) + '" aria-label="אפשרויות">' + T.ic('more') + '</button></div>' +
-      (p.x ? '<div class="post-text" dir="auto">' + T.esc(p.x) + '</div>' : '') +
-      (p.img ? T.imgSlot(p.k) : '') +
-      '</article>';
-  };
-
-  T.A.postMenu = (el) => {
-    const k = el.getAttribute('data-k');
-    const p = (T.D.view ? T.D.view.posts : []).filter((x) => x.k === k)[0];
-    if (!p) return;
-    const mine = p.a === T.D.view.me, items = [];
-    if (!mine) items.push({ label: T.pre('הודעה פרטית ל', T.D.name(p.a)), ic: 'chat', act: () => T.R.go('chat', { with: p.a }) });
-    items.push({ label: 'הפרופיל של ' + T.D.name(p.a), ic: 'user', act: () => T.R.go('person', { id: p.a }) });
-    if ((mine || T.D.isAdmin()) && !p.del) {
-      items.push({ label: mine ? 'מחיקת הפוסט' : 'מחיקה (מנהל)', ic: 'trash', danger: true, act: () => {
-        T.confirm({ title: 'למחוק את הפוסט?', text: 'הוא יימחק אצל כל מי שבטווח, וגם אצל האחרים כשהמחיקה תגיע אליהם.', ok: 'מחיקה', danger: true })
-          .then((yes) => { if (yes) T.N.call('del', { k }).then(() => T.toast('נמחק'), () => T.toast('לא הצלחתי למחוק')); });
-      } });
-    }
-    T.menu('', items);
-  };
 })();

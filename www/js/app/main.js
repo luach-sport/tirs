@@ -13,7 +13,7 @@
     // "5 minutes ago" keeps moving
     setInterval(() => { if (!document.hidden) T.R.refresh(); }, 60000);
     T.D.loadAll().then(() => {
-      T.R.go(T.D.state.joined ? 'feed' : 'welcome', {}, { root: true });
+      T.R.go(T.D.state.joined ? 'chats' : 'welcome', {}, { root: true });
     }, (e) => {
       T.$('#screen').innerHTML = '<div class="page"><div class="banner">משהו לא נטען: ' + T.esc(e && e.message ? e.message : e) + '</div></div>';
     });

@@ -28,7 +28,25 @@
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
     out: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10"/>',
     star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/>',
-    building: '<path d="M3 11 12 5l9 6M5 10v10h14V10M10 20v-5h4v5"/>'
+    building: '<path d="M3 11 12 5l9 6M5 10v10h14V10M10 20v-5h4v5"/>',
+    pin: '<path d="M9 4h6l-1 6 3 3H7l3-3ZM12 13v7"/>',
+    group: '<circle cx="9" cy="9" r="3"/><circle cx="16.5" cy="10" r="2.5"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M14 19a4 4 0 0 1 7 0"/>',
+    camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/>',
+    pencil: '<path d="M4 20h4L19 9l-4-4L4 16Z"/>',
+    status: '<circle cx="12" cy="12" r="8.5" stroke-dasharray="4 2.6"/><circle cx="12" cy="12" r="4"/>',
+    reply: '<path d="M10 8 4 13l6 5M4 13h10a6 6 0 0 1 6 6"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+    down: '<path d="m6 9 6 6 6-6"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    palette: '<path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1.2-1-1.4-1-2.4 0-.9.7-1.5 1.6-1.5H16a5 5 0 0 0 5-5c0-4-4-7.5-9-7.5Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>',
+    tick1: '<path d="m4 12 5 5L20 6"/>',
+    door: '<path d="M14 3H6v18h8M10 12h11M17 8l4 4-4 4"/>',
+    crown: '<path d="m3 8 4 4 5-7 5 7 4-4-2 11H5Z"/>'
+  };
+  /** ✓ sent, ✓✓ arrived (grey), ✓✓ read (blue) */
+  window.T.ticks = (m) => {
+    if (m.read || m.got) return '<svg class="ticks' + (m.read ? ' read' : '') + '" viewBox="0 0 18 11" aria-label="' + (m.read ? 'נקרא' : 'נמסר') + '"><path d="M1 5.5 4.5 9 11 2M7.5 8 8.5 9 15 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    return '<svg class="ticks" viewBox="0 0 18 11" aria-label="נשלח"><path d="M4 5.5 7.5 9 14 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   };
   window.T.ic = (n, cls) => '<svg class="i' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (P[n] || '') + '</svg>';
 })();

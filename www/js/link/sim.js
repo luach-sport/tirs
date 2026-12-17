@@ -5,39 +5,83 @@
   const T = window.T;
   const q = location.search;
   const now = Date.now();
-  const me = 'me000000000000000000000000000000';
-  const admin = q.indexOf('admin') >= 0 ? me : 'ad000000000000000000000000000000';
-  const P = (id, n, c, t) => ({ id, n, c, t: t || now - 3600e3, posts: 0, ban: false, adm: id === admin, me: id === me });
+  const id = (n) => (n + '00000000000000000000000000000000').slice(0, 32);
+  const me = id('me'), rav = id('ad'), moshe = id('a1'), avi = id('a2'), david = id('a3'), shimon = id('a4');
+  const admin = q.indexOf('admin') >= 0 ? me : rav;
   const S = {
-    joined: q.indexOf('fresh') < 0, run: true, status: 'on', near: 3, lastSync: now - 95e3,
-    people: [P(me, 'יוסי כהן', 'שיעור ב'), P('ad000000000000000000000000000000', 'הרב לוי', 'צוות', now - 600e3), P('a1000000000000000000000000000000', 'משה פרידמן', 'שיעור א', now - 120e3),
-      P('a2000000000000000000000000000000', 'אברהם גולד', 'שיעור ג'), P('a3000000000000000000000000000000', 'David Klein', 'שיעור ב', now - 86400e3 * 2)],
-    posts: [], dms: [], seq: 1, env: { sdk: 30, release: '11', model: 'Xiaomi Qin F21 Pro', xiaomi: true, bt: true, ble: true, btOn: true, locationNeeded: true, locationOn: false, perms: true, notifications: true, batteryFree: false, version: '1.0' },
-    images: {}
+    joined: q.indexOf('fresh') < 0, run: true, status: 'on', near: 3, lastSync: now - 95e3, seq: 1,
+    people: [], msgs: [], groups: [], statuses: [], images: {}, readAt: {},
+    env: { sdk: 30, release: '11', model: 'Xiaomi Qin F21 Pro', xiaomi: true, bt: true, ble: true, btOn: true, locationNeeded: true, locationOn: true, perms: true, notifications: true, batteryFree: false, version: '1.0' }
   };
-  const post = (a, x, ago, img) => { const k = a + ':' + (S.seq++); S.posts.unshift({ k, a, t: now - ago, x, img: !!img, del: false, ban: false }); if (img) S.images[k] = 'pic'; return k; };
-  post('ad000000000000000000000000000000', 'ברוכים הבאים לרשת של הישיבה! 🙂\nכאן מפרסמים הודעות לכולם, בלי אינטרנט.', 7200e3);
-  post('a2000000000000000000000000000000', 'מישהו מצא מחברת כחולה בבית המדרש? השארתי אותה ליד העמוד אחרי שחרית', 3000e3);
-  post('a1000000000000000000000000000000', 'השיעור של הר"מ מתחיל היום ב-11:30 במקום 11:00', 900e3, true);
-  post('a3000000000000000000000000000000', 'Mazal tov to Avraham!', 300e3);
-  const dm = (from, to, x, ago, got) => S.dms.push({ k: from + ':' + (S.seq++), a: from, o: to, t: now - ago, x, img: false, got: !!got });
-  dm('a1000000000000000000000000000000', me, 'אתה בא לסדר א\' היום?', 1800e3);
-  dm(me, 'a1000000000000000000000000000000', 'כן בעזרת השם, אחרי ארוחת בוקר', 1700e3, true);
-  dm('a1000000000000000000000000000000', me, 'מעולה, אני שומר לך מקום', 600e3);
-  dm('a2000000000000000000000000000000', me, 'תודה על הספר!', 86400e3);
+  const person = (pid, n, c, ab, ago, photo) => {
+    const p = { id: pid, n, c, ab: ab || '', t: now - (ago || 3600e3), ph: '', ban: false, adm: pid === admin, me: pid === me };
+    if (photo) { p.ph = pid + ':ph'; S.images[p.ph] = 'face:' + photo; }
+    S.people.push(p);
+  };
+  person(me, 'יוסי כהן', 'שיעור ב', 'בעזרת השם', 0);
+  person(rav, 'הרב לוי', 'צוות', 'משגיח', 600e3, '#2E7D5B');
+  person(moshe, 'משה פרידמן', 'שיעור א', 'לומד בבית המדרש הגדול', 120e3, '#8C3B1F');
+  person(avi, 'אברהם גולד', 'שיעור ג', '', 4000e3);
+  person(david, 'David Klein', 'שיעור ב', 'From Lakewood', 86400e3 * 2);
+  person(shimon, 'שמעון רוזן', 'שיעור א', 'חזן בשבתות', 7200e3, '#6B3F8C');
 
+  const msg = (chat, a, x, ago, extra) => {
+    const m = Object.assign({ k: a + ':' + (S.seq++), chat, a, t: now - ago, x, img: false, del: false, got: false, read: false }, extra || {});
+    S.msgs.push(m);
+    return m;
+  };
+  const g1 = 'g:aa11bb22cc33dd44', g2 = 'g:ee55ff6677889900';
+  S.groups.push({ id: g1, n: 'שיעור ב – חברותות', m: [me, moshe, david, shimon], ad: [me], by: me, created: now - 86400e3 * 3, left: [] });
+  S.groups.push({ id: g2, n: 'ועד חדר אוכל', m: [me, avi, rav], ad: [rav], by: rav, created: now - 86400e3 * 5, left: [] });
+  msg('main', rav, 'ברוכים הבאים לרשת של הישיבה! 🙂\nכאן כותבים לכולם, בלי אינטרנט.', 7200e3);
+  msg('main', avi, 'מישהו מצא מחברת כחולה בבית המדרש? השארתי אותה ליד העמוד אחרי שחרית', 3000e3);
+  const pic = msg('main', moshe, 'השיעור של הר"מ מתחיל היום ב-11:30 במקום 11:00', 900e3, { img: true });
+  S.images[pic.k] = 'pic';
+  const mz = msg('main', david, 'Mazal tov to Avraham!', 300e3);
+  msg('main', shimon, 'אמן! מזל טוב', 200e3, { q: { k: mz.k, a: david, x: mz.x, img: false } });
+  msg(g1, moshe, 'מי בא לחזור על הסוגיה אחרי מנחה?', 5400e3);
+  msg(g1, me, 'אני בפנים 👍', 5300e3);
+  msg(g1, shimon, 'גם אני, ליד החלון', 1500e3);
+  msg(g2, rav, 'תזכורת: התורנות השבוע של שיעור ג', 86400e3 + 4000e3);
+  msg(moshe, moshe, 'אתה בא לסדר א\' היום?', 1800e3);
+  msg(moshe, me, 'כן בעזרת השם, אחרי ארוחת בוקר', 1700e3, { got: true, read: true });
+  msg(moshe, moshe, 'מעולה, אני שומר לך מקום', 600e3);
+  msg(avi, me, 'תודה על הספר!', 86400e3, { got: true });
+  S.readAt.main = now - 1000e3; S.readAt[g1] = now - 5350e3; S.readAt[moshe] = now - 1750e3; S.readAt[g2] = now;
+  const st = (a, x, ago, bg, img) => { const k = a + ':st' + (S.seq++); S.statuses.push({ a, k, t: now - ago, x, bg: bg || 0, img: !!img }); if (img) S.images[k] = 'pic'; };
+  st(moshe, 'בהצלחה לכולם במבחן! 📚', 3600e3, 1);
+  st(moshe, 'הבוקר בבית המדרש', 1800e3, 0, true);
+  st(shimon, 'מחר אני חזן בשחרית, מי שרוצה ניגון מיוחד שיגיד', 7200e3, 3);
+  st(rav, 'שיחה מיוחדת הערב אחרי מעריב', 20000e3, 0);
+
+  const chatOf = (m) => (m.chat === me ? m.a : m.chat);
   const state = () => {
     const s = { joined: S.joined, run: S.run, status: S.status, near: S.near, lastSync: S.lastSync, lastNew: now, syncs: 12, canAdvertise: true, refused: '' };
-    if (S.joined) { s.me = me; s.amAdmin = me === admin; s.count = S.posts.length + S.dms.length; s.banned = false; if (me === admin) s.code = '4831-2207-9154'; }
+    if (S.joined) { s.me = me; s.amAdmin = me === admin; s.count = S.msgs.length; s.banned = false; if (me === admin) s.code = '4831-2207-9154'; }
     return s;
   };
   const changed = () => setTimeout(() => T.N.emit('update', state()), 50);
-  const picture = () => {
-    const c = document.createElement('canvas'); c.width = 480; c.height = 300;
-    const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 480, 300);
-    gr.addColorStop(0, '#1F4E8C'); gr.addColorStop(1, '#E8B94A'); g.fillStyle = gr; g.fillRect(0, 0, 480, 300);
-    g.fillStyle = '#fff'; g.font = 'bold 40px sans-serif'; g.textAlign = 'center'; g.fillText('11:30', 240, 165);
+  const picture = (color) => {
+    const face = !!color;
+    const c = document.createElement('canvas'); c.width = face ? 192 : 480; c.height = face ? 192 : 300;
+    const g = c.getContext('2d');
+    if (face) {
+      g.fillStyle = color; g.fillRect(0, 0, 192, 192);
+      g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(96, 78, 36, 0, 7); g.fill();
+      g.beginPath(); g.arc(96, 190, 70, Math.PI, 0); g.fill();
+    } else {
+      const gr = g.createLinearGradient(0, 0, 480, 300); gr.addColorStop(0, '#1F4E8C'); gr.addColorStop(1, '#E8B94A');
+      g.fillStyle = gr; g.fillRect(0, 0, 480, 300);
+      g.fillStyle = '#fff'; g.font = 'bold 40px sans-serif'; g.textAlign = 'center'; g.fillText('11:30', 240, 165);
+    }
     return c.toDataURL('image/jpeg', 0.7).split(',')[1];
+  };
+  const row = (cid, extra) => {
+    const list = S.msgs.filter((m) => chatOf(m) === cid);
+    const last = list[list.length - 1];
+    const r = Object.assign({ id: cid, n: '', unread: list.filter((m) => m.a !== me && m.t > (S.readAt[cid] || 0)).length, t: 0 }, extra || {});
+    if (last) Object.assign(r, { t: last.t, from: last.a, mine: last.a === me, x: last.x, img: last.img, del: last.del, got: last.got, read: last.read });
+    return r;
   };
 
   T.sim = {
@@ -48,19 +92,46 @@
         case 'env': case 'requestPerms': return S.env;
         case 'view': {
           if (!S.joined) return {};
-          const chats = {};
-          S.dms.forEach((d) => { const w = d.a === me ? d.o : d.a; const c = chats[w] || { with: w, n: 0 }; c.n++; Object.assign(c, { t: d.t, x: d.x, img: d.img, mine: d.a === me, got: d.got }); chats[w] = c; });
-          return { me, admin, amAdmin: me === admin, banned: false, netName: 'ישיבת אור התורה', people: T.copy(S.people), posts: T.copy(S.posts.filter((p) => me === admin || !p.del)), chats: Object.keys(chats).map((k) => chats[k]), count: 9 };
+          const chats = [row('main', { main: true, n: 'ישיבת אור התורה' })];
+          S.groups.forEach((g) => { if (g.m.indexOf(me) >= 0) chats.push(row(g.id, { group: true, n: g.n, created: g.created })); });
+          [moshe, avi, david, shimon, rav].forEach((p) => { if (S.msgs.some((x) => chatOf(x) === p)) chats.push(row(p)); });
+          const sts = {};
+          S.statuses.forEach((s) => { (sts[s.a] = sts[s.a] || []).push({ k: s.k, t: s.t, x: s.x, img: s.img, bg: s.bg }); });
+          return { me, admin, amAdmin: me === admin, banned: false, netName: 'ישיבת אור התורה', people: T.copy(S.people), chats,
+            groups: T.copy(S.groups.filter((g) => g.m.indexOf(me) >= 0)), statuses: Object.keys(sts).map((k) => ({ a: k, items: sts[k] })), count: S.msgs.length };
         }
-        case 'chat': return { items: S.dms.filter((d) => (d.a === me && d.o === a.with) || (d.a === a.with && d.o === me)).map((d) => Object.assign({ mine: d.a === me }, d)) };
-        case 'image': return { data: S.images[a.k] ? (S.images[a.k] === 'pic' ? picture() : S.images[a.k]) : '' };
+        case 'chat': return { items: T.copy(S.msgs.filter((x) => chatOf(x) === a.chat).map((x) => Object.assign({ mine: x.a === me }, x, x.del ? { x: '', img: false } : {}))) };
+        case 'image': {
+          const v = S.images[a.k];
+          return { data: !v ? '' : v === 'pic' ? picture() : v.indexOf('face:') === 0 ? picture(v.slice(5)) : v };
+        }
+        case 'read': S.readAt[a.chat] = Math.max(S.readAt[a.chat] || 0, a.upTo); return {};
         case 'create': case 'join':
           if (m === 'join' && String(a.code || '').replace(/\D/g, '').length !== 12) throw new Error('code');
           S.joined = true; S.people[0].n = a.name; S.people[0].c = a.shiur; changed(); return state();
-        case 'profile': S.people[0].n = a.name; S.people[0].c = a.shiur; changed(); return state();
-        case 'post': { const k = post(me, a.x || '', 0, !!a.i); if (a.i) S.images[k] = a.i; changed(); return state(); }
-        case 'dm': { dm(me, a.to, a.x || '', 0, false); const d = S.dms[S.dms.length - 1]; if (a.i) { d.img = true; S.images[d.k] = a.i; } changed(); return state(); }
-        case 'del': S.posts.forEach((p) => { if (p.k === a.k) p.del = true; }); changed(); return state();
+        case 'profile': {
+          const p = S.people[0]; p.n = a.name; p.c = a.shiur; p.ab = a.about;
+          if (a.photo === '') p.ph = ''; else if (a.photo) { p.ph = me + ':ph' + (S.seq++); S.images[p.ph] = a.photo; }
+          changed(); return state();
+        }
+        case 'send': {
+          const x = msg(a.chat, me, a.x || '', 0);
+          if (a.i) { x.img = true; S.images[x.k] = a.i; }
+          if (a.q) { const o = S.msgs.filter((y) => y.k === a.q)[0]; if (o) x.q = { k: o.k, a: o.a, x: o.x, img: o.img }; }
+          changed(); return state();
+        }
+        case 'status': { const k = me + ':st' + (S.seq++); S.statuses.push({ a: me, k, t: Date.now(), x: a.x, bg: a.bg, img: !!a.i }); if (a.i) S.images[k] = a.i; changed(); return state(); }
+        case 'del':
+          S.msgs.forEach((x) => { if (x.k === a.k) x.del = true; });
+          S.statuses = S.statuses.filter((s) => s.k !== a.k);
+          changed(); return state();
+        case 'createGroup': { const gid = 'g:' + Math.random().toString(16).slice(2, 18); S.groups.push({ id: gid, n: a.name, m: [me].concat(a.members), ad: [me], by: me, created: Date.now(), left: [] }); changed(); return { chat: gid }; }
+        case 'editGroup': {
+          const g = S.groups.filter((x) => x.id === a.g)[0];
+          if (a.name) g.n = a.name; if (a.members) g.m = a.members.indexOf(me) < 0 ? [me].concat(a.members) : a.members; if (a.admins) g.ad = a.admins;
+          changed(); return state();
+        }
+        case 'leaveGroup': { const g = S.groups.filter((x) => x.id === a.g)[0]; g.m = g.m.filter((x) => x !== me); changed(); return state(); }
         case 'ban': S.people.forEach((p) => { if (p.id === a.u) p.ban = a.on !== false; }); changed(); return state();
         case 'run': S.run = a.on !== false; S.status = S.run ? 'on' : 'off'; changed(); return state();
         case 'leave': S.joined = false; changed(); return state();
