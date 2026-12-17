@@ -27,6 +27,7 @@ public class MeshPlugin extends Plugin {
         mesh = Mesh.get(getContext());
         mesh.setListener(s -> notifyListeners("update", js(s), true));
         ensureRunning();
+        mesh.updater.checkOnline(false);
     }
 
     private void ensureRunning() {
@@ -182,6 +183,13 @@ public class MeshPlugin extends Plugin {
     @PluginMethod public void openAppSettings(PluginCall call) { screen(call, Phone.openAppSettings(getActivity())); }
 
     @PluginMethod public void shareApp(PluginCall call) { screen(call, Phone.shareApp(getActivity())); }
+
+    @PluginMethod public void checkUpdate(PluginCall call) {
+        mesh.updater.checkOnline(true);
+        call.resolve(js(mesh.state()));
+    }
+
+    @PluginMethod public void installUpdate(PluginCall call) { screen(call, mesh.updater.install(getActivity())); }
 
     @PluginMethod public void restart(PluginCall call) {
         MeshService.stop(getContext());

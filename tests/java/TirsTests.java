@@ -18,6 +18,7 @@ public class TirsTests {
         final Node node;
         final String nodeId = U.hex(U.rnd(4), 4);
         final List<Env> got = new ArrayList<>();
+        UpdateFiles upd;
         Phone(Keys k, String code) { Net n = Net.of(code); node = new Node(k, n, new Store(n)); }
     }
 
@@ -33,7 +34,7 @@ public class TirsTests {
             s[i] = new Sync(p.node.store, p.node.id(), p.nodeId, i == 0, new Sync.Out() {
                 public void send(byte[] m) { for (byte[] c : Chunks.split(m, piece)) wire.add(new Object[] { 1 - me, c }); }
                 public void finished(boolean ok, String why) { result[me] = why; }
-            }, (fresh, from) -> p.got.addAll(fresh));
+            }, (fresh, from) -> p.got.addAll(fresh)).withUpdates(p.upd);
         }
         s[0].start();
         int steps = 0;
@@ -263,6 +264,41 @@ public class TirsTests {
         check(!ph.isEmpty() && photo.equals(ben.node.image(ph)), "תמונת פרופיל עוברת");
         avi.node.profile("אבי כהן", "שיעור א", "", null);
         check(photo.equals(avi.node.image(myPh(avi))), "שינוי שם שומר את התמונה");
+
+        // ---------- a new version of the app passing from phone to phone ----------
+        java.io.File tmp = java.nio.file.Files.createTempDirectory("tirs-upd").toFile();
+        byte[] apk5 = U.rnd(1_500_000), apk3 = U.rnd(900_000);
+        java.io.File f5 = new java.io.File(tmp, "v5.apk"), f3 = new java.io.File(tmp, "v3.apk");
+        java.nio.file.Files.write(f5.toPath(), apk5);
+        java.nio.file.Files.write(f3.toPath(), apk3);
+        final int[] readyCount = { 0 };
+        final boolean[] refuse = { false };
+        UpdateFiles.Checker check = (f, v) -> !refuse[0] && f.length() == apk5.length && v == 5;
+        Phone u1 = new Phone(Keys.create(), code), u2 = new Phone(Keys.create(), code), u3 = new Phone(Keys.create(), code);
+        u1.upd = new UpdateFiles(new java.io.File(tmp, "u1"), 5, f5, check, () -> readyCount[0]++);
+        u2.upd = new UpdateFiles(new java.io.File(tmp, "u2"), 3, f3, check, () -> readyCount[0]++);
+        u3.upd = new UpdateFiles(new java.io.File(tmp, "u3"), 3, f3, check, () -> readyCount[0]++);
+        meet(u2, u1, 180);
+        JSONObject g = u2.upd.getting();
+        check(g != null && g.getLong("o") >= Sync.UPDATE_PER_MEETING && g.getLong("o") < apk5.length && u2.upd.readyVersion() == 0, "מפגש אחד מעביר חלק מהעדכון");
+        meet(u1, u2, 180);
+        meet(u2, u1, 180);
+        check(u2.upd.readyVersion() == 5 && readyCount[0] == 1, "אחרי כמה מפגשים העדכון שלם, נבדק ומוכן להתקנה");
+        check(java.util.Arrays.equals(apk5, java.nio.file.Files.readAllBytes(u2.upd.readyFile().toPath())), "הקובץ שהגיע זהה למקור");
+        check(u2.upd.bestVersion() == 5 && u2.upd.getting() == null, "עכשיו הוא מעביר את הגרסה החדשה הלאה");
+        for (int i = 0; i < 4; i++) meet(u3, u2, 180);
+        check(u3.upd.readyVersion() == 5, "העדכון עובר הלאה מטלפון שקיבל אותו (גם לפני שהתקין)");
+        Phone u4 = new Phone(Keys.create(), code);
+        u4.upd = new UpdateFiles(new java.io.File(tmp, "u4"), 3, f3, check, null);
+        refuse[0] = true;
+        for (int i = 0; i < 4; i++) meet(u4, u1, 180);
+        check(u4.upd.readyVersion() == 0 && readyCount[0] == 2, "קובץ שלא עובר את בדיקת החתימה נזרק");
+        refuse[0] = false;
+        u4.upd.got(5, "deadbeef", 100, 0, new byte[100]);
+        check(u4.upd.readyVersion() == 0, "קובץ פגום (טביעה לא נכונה) נזרק");
+        int before5 = readyCount[0];
+        meet(u1, u2, 180);
+        check(readyCount[0] == before5 && u1.upd.getting() == null, "מי שיש לו כבר את הגרסה לא מקבל אותה שוב");
 
         System.out.println(passed + " עברו, " + failed + " נכשלו");
         if (failed > 0) System.exit(1);

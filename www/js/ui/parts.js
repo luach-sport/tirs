@@ -25,6 +25,28 @@
     return '<button class="netbar ' + l.cls + '" data-act="go" data-v="net" data-k="netbar">' + T.ic(l.cls === 'bad' ? 'bt' : 'signal') + '<span class="grow">' + T.esc(l.text) + '</span></button>';
   };
 
+  /** The app's update, in one line: {ready, text}. */
+  T.updLine = () => {
+    const u = (T.D.state && T.D.state.update) || {};
+    if (u.ready > u.installed) return { ready: true, text: 'גרסה חדשה מוכנה. לחיצה להתקנה' };
+    if (u.online === 'downloading') return { text: 'מוריד גרסה חדשה מהאינטרנט… ' + (u.progress || 0) + '%' };
+    if (u.getting) return { text: 'מקבל גרסה חדשה בבלוטות\'… ' + u.getting.pct + '%' };
+    if (u.online === 'checking') return { text: 'בודק אם יש גרסה חדשה…' };
+    if (u.online === 'none') return { text: 'יש לך את הגרסה האחרונה' };
+    if (u.online === 'error') return { text: 'אין חיבור לאינטרנט. העדכון יגיע גם בבלוטות\' מחברים' };
+    return { text: 'בדיקה באינטרנט. עדכונים מגיעים גם בבלוטות\' מחברים' };
+  };
+
+  /** A banner on the chat list when a new version is ready. */
+  T.updBanner = () => (T.updLine().ready ? '<button class="netbar" style="background:var(--green-soft);color:var(--green)" data-act="updInstall" data-k="upd">' +
+    T.ic('star') + '<span class="grow"><b>גרסה חדשה של טיר\'ס מוכנה!</b> לחיצה להתקנה</span></button>' : '');
+
+  T.A.updInstall = () => T.N.call('installUpdate').then((r) => { if (r && r.ok === false) T.toast('לא הצלחתי לפתוח את ההתקנה'); });
+  T.A.updRow = () => {
+    if (T.updLine().ready) { T.A.updInstall(); return; }
+    T.N.call('checkUpdate').then((s) => { T.D.state = s || T.D.state; T.R.refresh(); });
+  };
+
   /** The dot in the top bar: green = the network works on this phone. */
   T.netDot = () => '<button class="tb" data-act="go" data-v="net" aria-label="מצב הרשת: ' + T.esc(T.netLine().text) + '"><span class="top-dot ' + T.netLine().cls + '"></span></button>';
 

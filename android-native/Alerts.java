@@ -14,7 +14,7 @@ import org.json.JSONObject;
 /** Notifications: the quiet one of the background service, and alerts for new private messages and posts. */
 final class Alerts {
     static final String CH_RUN = "run", CH_NEW = "new";
-    static final int ID_RUN = 1, ID_DM = 2, ID_POST = 3, ID_GROUP = 4;
+    static final int ID_RUN = 1, ID_DM = 2, ID_POST = 3, ID_GROUP = 4, ID_UPDATE = 5;
 
     static void channels(Context c) {
         if (Build.VERSION.SDK_INT < 26) return;
@@ -101,6 +101,14 @@ final class Alerts {
             if (p != null && p.optString("id").equals(id) && !p.optString("n").isEmpty()) return p.optString("n");
         }
         return "מישהו";
+    }
+
+    /** A newer version arrived (from the internet or from another phone) and was checked. */
+    static void updateReady(Context c, int version) {
+        try {
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            nm.notify(ID_UPDATE, alert(c, "עדכון חדש לטיר'ס", "הגרסה החדשה הגיעה ומוכנה להתקנה. לחיצה לפתיחה").build());
+        } catch (Exception ignored) { }
     }
 
     static void clearNew(Context c) {

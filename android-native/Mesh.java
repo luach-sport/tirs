@@ -31,6 +31,7 @@ final class Mesh {
     private final SharedPreferences prefs;
     private Keys keys;
     Node node;
+    Updater updater;
     private Ble ble;
     private Listener listener;
     private FileOutputStream log;
@@ -56,6 +57,7 @@ final class Mesh {
         dir = new File(c.getFilesDir(), "tirs");
         dir.mkdirs();
         prefs = c.getSharedPreferences("tirs", Context.MODE_PRIVATE);
+        updater = new Updater(this);
         load();
     }
 
@@ -227,7 +229,7 @@ final class Mesh {
         try {
             s.put("joined", node != null).put("run", wantsRunning()).put("status", status).put("near", nearCount())
                 .put("lastSync", lastSync).put("lastNew", lastNew).put("syncs", syncs).put("canAdvertise", canAdvertise)
-                .put("refused", refused);
+                .put("refused", refused).put("update", updater.state());
             if (node != null) {
                 s.put("me", node.id()).put("amAdmin", node.amAdmin()).put("count", node.store.count())
                     .put("banned", node.store.isBanned(node.id()));

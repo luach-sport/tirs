@@ -9,7 +9,7 @@ mkdir -p "$WORK"
 if [ ! -d "$JSON/src/main/java/org/json" ]; then
   git clone -q --depth 1 https://github.com/stleary/JSON-java.git "$JSON"
 fi
-PURE="U Keys Net Env Store Chunks Sync Node"
+PURE="U Keys Net Env Store Chunks Sync Node UpdateFiles"
 SRC=()
 for c in $PURE; do SRC+=("$ROOT/android-native/$c.java"); done
 rm -rf "$WORK/out" && mkdir -p "$WORK/out"

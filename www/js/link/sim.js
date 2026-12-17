@@ -11,6 +11,7 @@
   const S = {
     joined: q.indexOf('fresh') < 0, run: true, status: 'on', near: 3, lastSync: now - 95e3, seq: 1,
     people: [], msgs: [], groups: [], statuses: [], images: {}, readAt: {},
+    update: q.indexOf('upd') >= 0 ? { installed: 4, ready: 5, online: '', progress: 0 } : { installed: 5, ready: 0, online: '', progress: 0, getting: q.indexOf('getting') >= 0 ? { v: 6, pct: 45 } : null },
     env: { sdk: 30, release: '11', model: 'Xiaomi Qin F21 Pro', xiaomi: true, bt: true, ble: true, btOn: true, locationNeeded: true, locationOn: true, perms: true, notifications: true, batteryFree: false, version: '1.0' }
   };
   const person = (pid, n, c, ab, ago, photo) => {
@@ -56,7 +57,7 @@
 
   const chatOf = (m) => (m.chat === me ? m.a : m.chat);
   const state = () => {
-    const s = { joined: S.joined, run: S.run, status: S.status, near: S.near, lastSync: S.lastSync, lastNew: now, syncs: 12, canAdvertise: true, refused: '' };
+    const s = { joined: S.joined, run: S.run, status: S.status, near: S.near, lastSync: S.lastSync, lastNew: now, syncs: 12, canAdvertise: true, refused: '', update: S.update };
     if (S.joined) { s.me = me; s.amAdmin = me === admin; s.count = S.msgs.length; s.banned = false; if (me === admin) s.code = '4831-2207-9154'; }
     return s;
   };
@@ -135,6 +136,8 @@
         case 'ban': S.people.forEach((p) => { if (p.id === a.u) p.ban = a.on !== false; }); changed(); return state();
         case 'run': S.run = a.on !== false; S.status = S.run ? 'on' : 'off'; changed(); return state();
         case 'leave': S.joined = false; changed(); return state();
+        case 'checkUpdate': S.update.online = 'none'; changed(); return state();
+        case 'installUpdate': return { ok: true };
         case 'openLocation': S.env.locationOn = true; return { ok: true };
         case 'openBattery': S.env.batteryFree = true; return { ok: true };
         case 'enableBt': S.env.btOn = true; return { ok: true };

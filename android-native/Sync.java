@@ -24,6 +24,18 @@ final class Sync {
 
     interface Arrived { void got(List<Env> fresh, String fromUser); }
 
+    /** New versions of the app (UpdateFiles); null = this meeting carries no updates. */
+    interface Updates {
+        int bestVersion();
+        String bestHash();
+        long bestSize();
+        byte[] read(long off, int len);
+        JSONObject getting();
+        void got(int v, String h, long size, long off, byte[] data);
+    }
+
+    static final int UPDATE_PIECE = 12 * 1024, UPDATE_PER_MEETING = 640 * 1024;
+
     private static final byte PLAIN = 1, SEALED = 2;
     private static final int BATCH = 18_000;
 
@@ -32,6 +44,8 @@ final class Sync {
     private final boolean starter;
     private final Out out;
     private final Arrived arrived;
+    private Updates updates;
+    int updateSent;
     private final byte[] myNonce = U.rnd(16);
     private byte[] theirNonce, sessionKey;
     private boolean authed, sentEnd, gotEnd, over;
@@ -48,6 +62,19 @@ final class Sync {
     }
 
     boolean isOver() { return over; }
+
+    Sync withUpdates(Updates u) { updates = u; return this; }
+
+    private JSONObject vecMessage() throws Exception {
+        JSONObject m = new JSONObject().put("t", "vec").put("v", store.vector());
+        if (updates != null) {
+            JSONObject u = new JSONObject().put("bv", updates.bestVersion());
+            JSONObject g = updates.getting();
+            if (g != null) u.put("g", g);
+            m.put("u", u);
+        }
+        return m;
+    }
 
     void start() {
         if (!starter) return;
@@ -91,7 +118,7 @@ final class Sync {
                 authed = true;
                 sessionKey = U.sha(U.utf("tirs-session"), store.net.key, myNonce, theirNonce);
                 plain(obj("t", "ok", "p", U.b64(proof("I", myNonce, theirNonce))));
-                sealed(new JSONObject().put("t", "vec").put("v", store.vector()));
+                sealed(vecMessage());
                 return;
             }
             if ("ok".equals(t) && !starter && theirNonce != null && !authed) {
@@ -106,8 +133,8 @@ final class Sync {
         }
         if ("vec".equals(t)) {
             JSONObject v = j.optJSONObject("v");
-            if (!starter) sealed(new JSONObject().put("t", "vec").put("v", store.vector()));
-            sendMissing(v);
+            if (!starter) sealed(vecMessage());
+            sendMissing(v, j.optJSONObject("u"));
         } else if ("m".equals(t)) {
             JSONArray a = j.optJSONArray("m");
             List<Env> fresh = new ArrayList<>();
@@ -117,13 +144,39 @@ final class Sync {
             }
             received += fresh.size();
             if (!fresh.isEmpty() && arrived != null) arrived.got(fresh, peerUser);
+        } else if ("up".equals(t)) {
+            if (updates != null) {
+                byte[] d = U.unb64(j.optString("d"));
+                updates.got(j.optInt("v"), j.optString("h"), j.optLong("s"), j.optLong("o"), d);
+            }
         } else if ("end".equals(t)) {
             gotEnd = true;
             if (sentEnd) stop(true, "done");
         }
     }
 
-    private void sendMissing(JSONObject peerVec) throws Exception {
+    /** If the other phone has an older version: the next pieces of mine (it continues from where it stopped). */
+    private void sendUpdate(JSONObject peerU) throws Exception {
+        if (updates == null || peerU == null) return;
+        int mine = updates.bestVersion();
+        if (peerU.optInt("bv") >= mine) return;
+        String h = updates.bestHash();
+        long size = updates.bestSize();
+        if (h == null || h.isEmpty() || size <= 0) return;
+        JSONObject g = peerU.optJSONObject("g");
+        long off = g != null && g.optInt("v") == mine && h.equals(g.optString("h")) ? g.optLong("o") : 0;
+        int budget = UPDATE_PER_MEETING;
+        while (off < size && budget > 0) {
+            byte[] d = updates.read(off, UPDATE_PIECE);
+            if (d == null || d.length == 0) break;
+            sealed(new JSONObject().put("t", "up").put("v", mine).put("h", h).put("s", size).put("o", off).put("d", U.b64(d)));
+            off += d.length;
+            budget -= d.length;
+            updateSent += d.length;
+        }
+    }
+
+    private void sendMissing(JSONObject peerVec, JSONObject peerU) throws Exception {
         JSONArray batch = new JSONArray();
         int size = 0;
         for (Env e : store.missingFor(peerVec)) {
@@ -133,6 +186,7 @@ final class Sync {
             if (size >= BATCH) { sealed(new JSONObject().put("t", "m").put("m", batch)); batch = new JSONArray(); size = 0; }
         }
         if (batch.length() > 0) sealed(new JSONObject().put("t", "m").put("m", batch));
+        sendUpdate(peerU);
         sealed(new JSONObject().put("t", "end"));
         sentEnd = true;
         if (gotEnd) stop(true, "done");

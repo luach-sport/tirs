@@ -66,6 +66,7 @@ final class Ble {
     private boolean running, scanning, advertising;
     private int gen = 0;
     private byte[] advDigest;
+    private int advVersion;
     private BroadcastReceiver btState;
 
     private final Map<String, Long> lastSync = new HashMap<>();
@@ -147,10 +148,12 @@ final class Ble {
 
     // ---------- announcing ----------
     private byte[] advPayload(byte[] digest) {
-        byte[] p = new byte[12];
+        byte[] p = new byte[14];
         System.arraycopy(m.node.net.tag, 0, p, 0, 4);
         System.arraycopy(nodeId, 0, p, 4, 4);
         System.arraycopy(digest, 0, p, 8, 4);
+        p[12] = (byte) (advVersion >> 8);
+        p[13] = (byte) advVersion;
         return p;
     }
 
@@ -163,6 +166,7 @@ final class Ble {
         }
         try { if (advertising) adv.stopAdvertising(advCb); } catch (Exception ignored) { }
         advDigest = m.node.store.digest();
+        advVersion = Math.min(0xFFFF, m.updater.files.bestVersion());
         AdvertiseSettings s = new AdvertiseSettings.Builder()
             .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_BALANCED)
             .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
@@ -188,7 +192,7 @@ final class Ble {
     void digestMaybeChanged() {
         m.h.post(() -> {
             if (!running || m.node == null || !m.canAdvertise) return;
-            if (advDigest != null && Arrays.equals(advDigest, m.node.store.digest())) return;
+            if (advDigest != null && Arrays.equals(advDigest, m.node.store.digest()) && advVersion == Math.min(0xFFFF, m.updater.files.bestVersion())) return;
             m.h.removeCallbacks(readvertise);
             m.h.postDelayed(readvertise, 1_500);
         });
@@ -228,15 +232,18 @@ final class Ble {
         byte[] p = rec == null ? null : rec.getManufacturerSpecificData(MANUF);
         String peerNode;
         byte[] digest = null;
+        int peerVersion = -1;
         if (p != null && p.length >= 12) {
             if (!Arrays.equals(Arrays.copyOfRange(p, 0, 4), m.node.net.tag)) return; // another network
             peerNode = U.hex(Arrays.copyOfRange(p, 4, 8), 4);
             digest = Arrays.copyOfRange(p, 8, 12);
+            if (p.length >= 14) peerVersion = (p[12] & 0xFF) << 8 | (p[13] & 0xFF);
             if (peerNode.equals(node)) return;
         } else peerNode = "?" + r.getDevice().getAddress(); // the answer with the details didn't arrive: try now and then
         if (digest != null) synchronized (m.near) { m.near.put(peerNode, System.currentTimeMillis()); }
         if (client != null) return;
-        boolean differs = digest == null || !Arrays.equals(digest, m.node.store.digest());
+        int myVersion = Math.min(0xFFFF, m.updater.files.bestVersion());
+        boolean differs = digest == null || !Arrays.equals(digest, m.node.store.digest()) || (peerVersion >= 0 && peerVersion != myVersion);
         Long last = lastSync.get(peerNode);
         long wait = digest == null ? RESYNC_BLIND : RESYNC;
         if (!differs || (last != null && System.currentTimeMillis() - last < wait)) return;
@@ -310,7 +317,7 @@ final class Ble {
                 sync = new Sync(m.node.store, m.node.id(), node, true, new Sync.Out() {
                     @Override public void send(byte[] msg) { q.addAll(Chunks.split(msg, mtu - 3)); writeNext(); }
                     @Override public void finished(boolean ok, String why) { m.synced(sync.peerUser, ok, why); m.h.postDelayed(() -> end(ok, why), 300); }
-                }, m::arrived);
+                }, m::arrived).withUpdates(m.updater.files);
                 sync.start();
             });
         }
@@ -422,7 +429,7 @@ final class Ble {
                         notifyNext();
                     }
                     @Override public void finished(boolean ok, String why) { m.synced(p.sync.peerUser, ok, why); }
-                }, m::arrived);
+                }, m::arrived).withUpdates(m.updater.files);
             });
         }
 
