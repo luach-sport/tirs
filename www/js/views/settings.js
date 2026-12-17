@@ -19,6 +19,7 @@
         row('go', 'share', 'הזמנת חברים', T.D.isAdmin() ? 'שליחת האפליקציה וקוד ההצטרפות' : 'שליחת האפליקציה בבלוטות\'', { v: 'invite' }) +
         row('go', 'shield', 'הגדרות הטלפון', 'בלוטות\', סוללה, הפעלה אוטומטית', { v: 'guide' }) +
         '</div>' +
+        '<div class="list">' + row('go', 'info', 'איך טיר\'ס עובדת', 'הסבר מלא: איך הודעות עוברות, כמה זמן, פרטיות ועוד', { v: 'how' }) + '</div>' +
         '<div class="section-title">תצוגה</div><div class="list">' +
         row('theme', 'moon', 'מראה', themeName[T.prefs.theme()] || '') +
         row('bigText', 'text', 'טקסט גדול', 'נוח במסכים קטנים', { side: '<span class="switch' + (T.prefs.big() ? ' on' : '') + '"></span>' }) +

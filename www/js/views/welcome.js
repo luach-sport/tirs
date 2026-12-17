@@ -12,7 +12,7 @@
       '<button class="btn" data-act="go" data-v="setup" data-p=\'{"mode":"join"}\'>' + T.ic('key') + 'יש לי קוד הצטרפות</button>' +
       '<button class="btn soft" data-act="go" data-v="setup" data-p=\'{"mode":"create"}\'>' + T.ic('building') + 'פתיחת רשת חדשה לישיבה</button>' +
       '<p class="hint center">את הקוד מקבלים ממי שפתח את הרשת של הישיבה (המנהל).</p>' +
-      '<button class="btn plain" data-act="howItWorks">' + T.ic('info') + 'איך זה עובד?</button>' +
+      '<button class="btn plain" data-act="go" data-v="how">' + T.ic('info') + 'איך זה עובד?</button>' +
       '</div>'
   };
 

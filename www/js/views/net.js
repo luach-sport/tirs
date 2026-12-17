@@ -20,7 +20,7 @@
       if (s.canAdvertise === false) html += '<div class="banner info">הטלפון הזה ישן מכדי להכריז על עצמו בבלוטות\'. הוא עדיין מוצא טלפונים אחרים ומחליף איתם הודעות, אבל רק כשהוא מתחיל את החיבור.</div>';
       html += '<button class="btn plain" data-act="go" data-v="guide">' + T.ic('shield') + 'בדיקת הגדרות הטלפון</button>' +
         '<button class="btn plain" data-act="netRestart">' + T.ic('power') + 'הפעלה מחדש של הרשת</button>' +
-        '<button class="btn plain" data-act="howItWorks">' + T.ic('info') + 'איך זה עובד?</button></div>';
+        '<button class="btn plain" data-act="go" data-v="how">' + T.ic('info') + 'איך זה עובד?</button></div>';
       return html;
     }
   };
