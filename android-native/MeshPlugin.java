@@ -97,6 +97,13 @@ public class MeshPlugin extends Plugin {
         act(call, () -> mesh.node.status(call.getString("x", ""), call.getString("i", null), call.getInt("bg", 0)));
     }
 
+    @PluginMethod public void statusSeen(PluginCall call) {
+        try {
+            if (mesh.node != null && mesh.node.statusViewed(list(call.getArray("keys"))) > 0) mesh.changed();
+            call.resolve();
+        } catch (Exception e) { fail(call, e); }
+    }
+
     @PluginMethod public void read(PluginCall call) {
         try {
             mesh.read(call.getString("chat", ""), call.getLong("upTo", System.currentTimeMillis()));

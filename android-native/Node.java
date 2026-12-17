@@ -167,6 +167,37 @@ final class Node {
         return write("gl", "", net.key, new JSONObject().put("g", g));
     }
 
+    // ---------- who watched my status ----------
+    /**
+     * I watched these statuses: tell each one's author (only him – locked with the key we two share), once per status.
+     * Returns how many "sv" envelopes were written.
+     */
+    synchronized int statusViewed(List<String> statusKeys) throws Exception {
+        Set<String> told = new HashSet<>();
+        for (Env e : store.all()) {
+            if (!"sv".equals(e.y) || !e.a.equals(keys.id)) continue;
+            JSONObject c = decode(e);
+            JSONArray r = c == null ? null : c.optJSONArray("r");
+            for (int i = 0; r != null && i < r.length(); i++) told.add(r.optString(i));
+        }
+        Map<String, JSONArray> byAuthor = new HashMap<>();
+        for (String k : statusKeys) {
+            Env st = byKey(k);
+            if (st == null || !"st".equals(st.y) || st.a.equals(keys.id) || told.contains(k)) continue;
+            JSONArray a = byAuthor.get(st.a);
+            if (a == null) { a = new JSONArray(); byAuthor.put(st.a, a); }
+            a.put(k);
+        }
+        int n = 0;
+        for (Map.Entry<String, JSONArray> b : byAuthor.entrySet()) {
+            byte[] pub = store.pubOf(b.getKey());
+            if (pub == null) continue;
+            write("sv", b.getKey(), keys.dmKey(pub, net.key), new JSONObject().put("r", b.getValue()));
+            n++;
+        }
+        return n;
+    }
+
     // ---------- receipts ----------
     /** One "rc" that says which private messages reached me (✓✓). Null when nothing is new. */
     synchronized Env receipts() throws Exception {
@@ -298,7 +329,7 @@ final class Node {
     }
 
     private byte[] keyFor(Env e) {
-        if ("dm".equals(e.y)) {
+        if ("dm".equals(e.y) || "sv".equals(e.y)) {
             String other = e.a.equals(keys.id) ? e.o : keys.id.equals(e.o) ? e.a : null;
             byte[] pub = other == null ? null : store.pubOf(other);
             return pub == null ? null : keys.dmKey(pub, net.key);
@@ -377,6 +408,7 @@ final class Node {
         Map<String, Env> lastIn = new HashMap<>();
         Map<String, Integer> unread = new HashMap<>();
         Map<String, JSONArray> statuses = new HashMap<>();
+        Map<String, JSONObject> views = new HashMap<>(); // my status → {viewer: time}
         List<Env> chatMsgs = new ArrayList<>();
         Map<String, Group> gs = groups();
         for (Env e : store.all()) {
@@ -399,6 +431,16 @@ final class Node {
                     break;
                 }
                 case "post": case "dm": case "gm": chatMsgs.add(e); break;
+                case "sv": {
+                    if (!keys.id.equals(e.o)) break;
+                    JSONArray r = c.optJSONArray("r");
+                    for (int i = 0; r != null && i < r.length(); i++) {
+                        JSONObject v = views.get(r.optString(i));
+                        if (v == null) { v = new JSONObject(); views.put(r.optString(i), v); }
+                        if (!v.has(e.a)) v.put(e.a, e.t);
+                    }
+                    break;
+                }
                 default: break;
             }
         }
@@ -409,7 +451,14 @@ final class Node {
             if (c == null) continue;
             JSONArray l = statuses.get(e.a);
             if (l == null) { l = new JSONArray(); statuses.put(e.a, l); }
-            l.put(new JSONObject().put("k", e.key()).put("t", e.t).put("x", c.optString("x")).put("img", c.optBoolean("img")).put("bg", c.optInt("bg")));
+            JSONObject item = new JSONObject().put("k", e.key()).put("t", e.t).put("x", c.optString("x")).put("img", c.optBoolean("img")).put("bg", c.optInt("bg"));
+            if (e.a.equals(keys.id)) {
+                JSONArray vs = new JSONArray();
+                JSONObject v = views.get(e.key());
+                if (v != null) for (Iterator<String> it = v.keys(); it.hasNext(); ) { String who = it.next(); if (!store.isBanned(who)) vs.put(new JSONObject().put("u", who).put("t", v.getLong(who))); }
+                item.put("views", vs);
+            }
+            l.put(item);
         }
         Map<String, Env> last = new HashMap<>();
         for (Env e : chatMsgs) {

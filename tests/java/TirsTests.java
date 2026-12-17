@@ -249,6 +249,21 @@ public class TirsTests {
         for (int i = 0; i < sts.length(); i++) count += sts.getJSONObject(i).getJSONArray("items").length();
         check(count == 1, "סטטוס ישן מ-24 שעות נעלם");
 
+        // who watched my status
+        meet(ben, avi, 100);
+        meet(ben, chaim, 100);
+        check(avi.node.statusViewed(java.util.Arrays.asList(st.key())) == 1 && avi.node.statusViewed(java.util.Arrays.asList(st.key())) == 0, "צפייה בסטטוס נשלחת פעם אחת");
+        chaim.node.statusViewed(java.util.Arrays.asList(st.key()));
+        meet(avi, admin, 100); meet(chaim, admin, 100); meet(admin, ben, 100);
+        JSONArray mySt = null;
+        JSONArray all = ben.node.view().getJSONArray("statuses");
+        for (int i = 0; i < all.length(); i++) if (all.getJSONObject(i).getString("a").equals(ben.node.id())) mySt = all.getJSONObject(i).getJSONArray("items");
+        check(mySt != null && mySt.getJSONObject(0).getJSONArray("views").length() == 2, "בן רואה ש-2 צפו בסטטוס שלו, ומי");
+        boolean adminSees = false;
+        JSONArray adm2 = admin.node.view().getJSONArray("statuses");
+        for (int i = 0; i < adm2.length(); i++) if (adm2.getJSONObject(i).getJSONArray("items").getJSONObject(0).has("views")) adminSees = true;
+        check(!adminSees, "רק מי שהעלה את הסטטוס רואה מי צפה (המנהל שהעביר לא רואה)");
+
         Env oops = avi.node.dm(ben.node.id(), "טעות", null);
         avi.node.delete(oops.key());
         meet(avi, ben, 100);

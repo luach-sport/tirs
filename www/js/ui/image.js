@@ -2,10 +2,10 @@
 (function () {
   'use strict';
   const T = window.T;
-  const MAX_B64 = 100000;
+  const MAX_B64 = 60000; // ~45KB picture: Bluetooth is slow, smaller = arrives sooner
 
   const shrink = (img) => {
-    let side = 720, q = 0.62, out = '';
+    let side = 640, q = 0.55, out = '';
     for (let tries = 0; tries < 8; tries++) {
       const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
       const c = document.createElement('canvas');
@@ -24,7 +24,7 @@
   /** A profile photo: the middle square, 192px, under ~11KB (it goes to everyone). */
   const square = (img) => {
     const side = Math.min(img.naturalWidth, img.naturalHeight);
-    let size = 192, q = 0.7, out = '';
+    let size = 160, q = 0.65, out = '';
     for (let t = 0; t < 6; t++) {
       const c = document.createElement('canvas');
       c.width = c.height = size;
@@ -32,10 +32,10 @@
       g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
       g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
       out = c.toDataURL('image/jpeg', q).split(',')[1];
-      if (out.length <= 15000) return out;
+      if (out.length <= 10000) return out;
       if (q > 0.45) q -= 0.1; else size = Math.round(size * 0.8);
     }
-    return out.length <= 15000 ? out : '';
+    return out.length <= 10000 ? out : '';
   };
 
   /** Opens the phone's picture chooser. Resolves {b64, url} or null. */

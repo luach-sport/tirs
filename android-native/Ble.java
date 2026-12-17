@@ -52,7 +52,10 @@ final class Ble {
     static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     static final int MANUF = 0x0F7E;
     private static final long SCAN_ON_OPEN = 12_000, SCAN_OFF_OPEN = 3_000, SCAN_ON_BG = 8_000, SCAN_OFF_BG = 14_000;
-    private static final long SESSION_MAX = 150_000, AGAIN = 4_000, RESYNC_BLIND = 60_000, RECENT = 180_000;
+    /** A meeting ends when nothing moved for IDLE_MAX (so a big picture on a slow phone can still finish), or after SESSION_MAX. */
+    private static final long IDLE_MAX = 25_000, SESSION_MAX = 600_000, AGAIN = 4_000, RESYNC_BLIND = 60_000, RECENT = 180_000;
+    /** A characteristic value is at most 512 bytes, whatever MTU the phones agreed on. */
+    static int pieceSize(int mtu) { return Math.max(20, Math.min(mtu - 3, 512)); }
 
     private final Mesh m;
     private final Context ctx;
@@ -139,9 +142,9 @@ final class Ble {
         @Override public void run() {
             if (!running) return;
             long now = System.currentTimeMillis();
-            if (client != null && now - client.started > SESSION_MAX) client.end(false, "timeout");
+            if (client != null && (now - client.active > IDLE_MAX || now - client.started > SESSION_MAX)) client.end(false, "timeout");
             for (Peer p : new ArrayList<>(serverPeers.values())) {
-                if (now - p.started > SESSION_MAX) { try { server.cancelConnection(p.dev); } catch (Exception ignored) { } drop(p.dev.getAddress()); }
+                if (now - p.active > IDLE_MAX || now - p.started > SESSION_MAX) { try { server.cancelConnection(p.dev); } catch (Exception ignored) { } drop(p.dev.getAddress()); }
             }
             if (notifying && now - notifyStarted > 3_000) { notifying = false; notifyNext(); }
             m.h.postDelayed(this, 5_000);
@@ -325,6 +328,7 @@ final class Ble {
         final BluetoothDevice dev;
         final String peerNode;
         final long started = System.currentTimeMillis();
+        long active = started;
         final ArrayDeque<byte[]> q = new ArrayDeque<>();
         final Chunks.Joiner join = new Chunks.Joiner();
         BluetoothGatt g;
@@ -346,6 +350,9 @@ final class Ble {
             m.h.post(() -> {
                 if (over) return;
                 if (state == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
+                    active = System.currentTimeMillis();
+                    // a shorter connection interval: several times faster for pictures and updates
+                    try { gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH); } catch (Exception ignored) { }
                     if (!gatt.requestMtu(517)) discover();
                     else m.h.postDelayed(() -> { if (!discovered) discover(); }, 2_500); // some phones never answer
                 } else end(sync != null && sync.isOver(), "disconnected " + status);
@@ -388,7 +395,7 @@ final class Ble {
                 if (over || sync != null) return;
                 if (status != BluetoothGatt.GATT_SUCCESS) { end(false, "subscribe " + status); return; }
                 sync = new Sync(m.node.store, m.node.id(), node, true, new Sync.Out() {
-                    @Override public void send(byte[] msg) { q.addAll(Chunks.split(msg, mtu - 3)); writeNext(); }
+                    @Override public void send(byte[] msg) { q.addAll(Chunks.split(msg, pieceSize(mtu))); writeNext(); }
                     @Override public void finished(boolean ok, String why) { m.synced(peerNode, sync.peerUser, ok, why); m.h.postDelayed(() -> end(ok, why), 300); }
                 }, m::arrived).withUpdates(m.updater.files);
                 sync.start();
@@ -406,6 +413,7 @@ final class Ble {
 
         @Override public void onCharacteristicWrite(BluetoothGatt gatt, BluetoothGattCharacteristic c, int status) {
             m.h.post(() -> {
+                active = System.currentTimeMillis();
                 writing = false;
                 if (status != BluetoothGatt.GATT_SUCCESS) { end(false, "write " + status); return; }
                 writeNext();
@@ -423,6 +431,7 @@ final class Ble {
 
         void piece(byte[] v) {
             m.h.post(() -> {
+                active = System.currentTimeMillis();
                 if (over || sync == null) return;
                 try {
                     byte[] whole = join.feed(v);
@@ -455,6 +464,7 @@ final class Ble {
     private static final class Peer {
         final BluetoothDevice dev;
         final long started = System.currentTimeMillis();
+        long active = started;
         final Chunks.Joiner join = new Chunks.Joiner();
         int mtu = 23;
         Sync sync;
@@ -507,7 +517,7 @@ final class Ble {
                 if (p.sync != null) return;
                 p.sync = new Sync(m.node.store, m.node.id(), node, false, new Sync.Out() {
                     @Override public void send(byte[] msg) {
-                        for (byte[] c : Chunks.split(msg, p.mtu - 3)) notifyQ.add(new Object[] { d, c });
+                        for (byte[] c : Chunks.split(msg, pieceSize(p.mtu))) notifyQ.add(new Object[] { d, c });
                         notifyNext();
                     }
                     @Override public void finished(boolean ok, String why) {
@@ -524,6 +534,7 @@ final class Ble {
             m.h.post(() -> {
                 Peer p = serverPeers.get(d.getAddress());
                 if (p == null || p.sync == null || v == null) return;
+                p.active = System.currentTimeMillis();
                 try {
                     byte[] whole = p.join.feed(v);
                     if (whole != null) p.sync.onMessage(whole);
@@ -535,7 +546,14 @@ final class Ble {
 
         @Override public void onDescriptorReadRequest(BluetoothDevice d, int req, int offset, BluetoothGattDescriptor desc) { respond(d, req, new byte[] { 0, 0 }); }
 
-        @Override public void onNotificationSent(BluetoothDevice d, int status) { m.h.post(() -> { notifying = false; notifyNext(); }); }
+        @Override public void onNotificationSent(BluetoothDevice d, int status) {
+            m.h.post(() -> {
+                Peer p = serverPeers.get(d.getAddress());
+                if (p != null) p.active = System.currentTimeMillis();
+                notifying = false;
+                notifyNext();
+            });
+        }
     };
 
     private void respond(BluetoothDevice d, int req, byte[] value) {

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const T = window.T;
-  let order = [], ai = 0, ii = 0, timer = null;
+  let order = [], ai = 0, ii = 0, timer = null, watched = [];
   T.ST_COLORS = ['#1F4E8C', '#2E7D5B', '#8C3B1F', '#6B3F8C', '#B5651D', '#1F7A8C', '#8C1F4E', '#3B3B3B'];
 
   const itemsOf = (a) => {
@@ -17,6 +17,8 @@
     if (!it) { T.closeSheet(); return; }
     T.D.markStatusSeen(it.k);
     const mine = a === T.D.view.me;
+    if (!mine && watched.indexOf(it.k) < 0) watched.push(it.k);
+    const views = mine ? (it.views || []) : null;
     const stage = it.img ? '<img id="st-img" alt="">' : '<div class="txt" dir="auto">' + T.esc(it.x) + '</div>';
     T.$('#layer').innerHTML = '<div class="viewer-st" style="background:' + (it.img ? '#000' : T.ST_COLORS[it.bg % T.ST_COLORS.length]) + '">' +
       '<div class="bars">' + items.map((x, i) => '<span class="' + (i < ii ? 'done' : i === ii ? 'now' : '') + '"><i></i></span>').join('') + '</div>' +
@@ -24,7 +26,8 @@
       '<span class="t"><b><bdi>' + T.esc(mine ? 'הסטטוס שלי' : T.D.name(a)) + '</bdi></b><span>' + T.esc(T.ago(it.t)) + '</span></span>' +
       (mine ? '<button data-act="stDel" aria-label="מחיקה">' + T.ic('trash') + '</button>' : '<button data-act="stReply" aria-label="תשובה בפרטי">' + T.ic('reply') + '</button>') + '</div>' +
       '<div class="stage">' + stage + '<button class="tap prev" data-act="stPrev" aria-label="הקודם"></button><button class="tap next" data-act="stNext" aria-label="הבא"></button></div>' +
-      (it.img && it.x ? '<div class="cap" dir="auto">' + T.esc(it.x) + '</div>' : '') + '</div>';
+      (it.img && it.x ? '<div class="cap" dir="auto">' + T.esc(it.x) + '</div>' : '') +
+      (views ? '<button class="views" data-act="stViews">' + T.ic('eye') + (views.length ? T.plural(views.length, 'צפייה אחת', 'צפיות') : 'עוד אין צפיות') + '</button>' : '') + '</div>';
     T.loadPhotos(T.$('#layer'));
     if (it.img) T.D.image(it.k).then((u) => { const im = T.$('#st-img'); if (im && u) im.src = u; });
     timer = setTimeout(next, 5000);
@@ -50,8 +53,27 @@
     ai = Math.max(0, list.indexOf(start));
     const items = itemsOf(order[ai]);
     ii = Math.max(0, items.findIndex ? items.findIndex((i) => !T.D.statusSeen(i.k)) : 0);
-    T.sheet('', () => { clearTimeout(timer); T.R.refresh(); });
+    watched = [];
+    T.sheet('', () => {
+      clearTimeout(timer);
+      if (watched.length) T.N.call('statusSeen', { keys: watched }); // the authors see that I watched (only them)
+      watched = [];
+      T.R.refresh();
+    });
     show();
+  };
+
+  /** Who watched my status, newest first. */
+  T.A.stViews = () => {
+    clearTimeout(timer);
+    const it = itemsOf(order[ai])[ii];
+    const vs = (it.views || []).slice().sort((x, y) => y.t - x.t);
+    const list = vs.length ? vs.map((v) => '<div class="wa-row" style="cursor:default;min-height:56px">' + T.pic(T.D.person(v.u), 's') +
+      '<span class="body"><span class="name"><bdi>' + T.esc(T.D.name(v.u)) + '</bdi></span><span class="sub">' + T.esc(T.ago(v.t)) + '</span></span></div>').join('')
+      : '<p class="small muted">עוד אף אחד לא צפה. צפיות מגיעות בבלוטות\' כמו הודעות, אז הן יכולות להגיע באיחור.</p>';
+    T.sheet('<h2>' + T.ic('eye') + ' ' + (vs.length ? T.plural(vs.length, 'צפייה אחת', 'צפיות') : 'צפיות') + '</h2><div class="wa-list" style="max-height:55vh;overflow-y:auto;border-radius:12px">' + list + '</div>' +
+      '<button class="btn plain" data-act="sheetNo">סגירה</button>');
+    T.A.sheetNo = () => T.closeSheet();
   };
 
   T.A.stNext = next;

@@ -41,6 +41,7 @@
     palette: '<path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1.2-1-1.4-1-2.4 0-.9.7-1.5 1.6-1.5H16a5 5 0 0 0 5-5c0-4-4-7.5-9-7.5Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>',
     tick1: '<path d="m4 12 5 5L20 6"/>',
     door: '<path d="M14 3H6v18h8M10 12h11M17 8l4 4-4 4"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
     crown: '<path d="m3 8 4 4 5-7 5 7 4-4-2 11H5Z"/>'
   };
   /** ✓ sent, ✓✓ arrived (grey), ✓✓ read (blue) */

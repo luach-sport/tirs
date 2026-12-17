@@ -98,7 +98,7 @@
           S.groups.forEach((g) => { if (g.m.indexOf(me) >= 0) chats.push(row(g.id, { group: true, n: g.n, created: g.created })); });
           [moshe, avi, david, shimon, rav].forEach((p) => { if (S.msgs.some((x) => chatOf(x) === p)) chats.push(row(p)); });
           const sts = {};
-          S.statuses.forEach((s) => { (sts[s.a] = sts[s.a] || []).push({ k: s.k, t: s.t, x: s.x, img: s.img, bg: s.bg }); });
+          S.statuses.forEach((s) => { (sts[s.a] = sts[s.a] || []).push(Object.assign({ k: s.k, t: s.t, x: s.x, img: s.img, bg: s.bg }, s.a === me ? { views: s.views || [] } : {})); });
           return { me, admin, amAdmin: me === admin, banned: false, netName: 'ישיבת אור התורה', people: T.copy(S.people), chats,
             groups: T.copy(S.groups.filter((g) => g.m.indexOf(me) >= 0)), statuses: Object.keys(sts).map((k) => ({ a: k, items: sts[k] })), count: S.msgs.length };
         }
@@ -122,7 +122,7 @@
           if (a.q) { const o = S.msgs.filter((y) => y.k === a.q)[0]; if (o) x.q = { k: o.k, a: o.a, x: o.x, img: o.img }; }
           changed(); return state();
         }
-        case 'status': { const k = me + ':st' + (S.seq++); S.statuses.push({ a: me, k, t: Date.now(), x: a.x, bg: a.bg, img: !!a.i }); if (a.i) S.images[k] = a.i; changed(); return state(); }
+        case 'status': { const k = me + ':st' + (S.seq++); S.statuses.push({ a: me, k, t: Date.now(), x: a.x, bg: a.bg, img: !!a.i, views: [{ u: moshe, t: Date.now() - 60e3 }, { u: shimon, t: Date.now() - 300e3 }] }); if (a.i) S.images[k] = a.i; changed(); return state(); }
         case 'del':
           S.msgs.forEach((x) => { if (x.k === a.k) x.del = true; });
           S.statuses = S.statuses.filter((s) => s.k !== a.k);
