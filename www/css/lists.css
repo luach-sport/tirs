@@ -1,0 +1,27 @@
+/* Rows: people, conversations, settings, the checklist */
+.list { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.list > * + * { border-top: 1px solid var(--line); }
+.row {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; width: 100%; border: 0; background: transparent; text-align: right; cursor: pointer;
+  min-height: 52px;
+}
+.row:active { background: var(--inset); }
+.row .grow { flex: 1; min-width: 0; }
+.row .t1 { font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .t2 { font-size: 0.82em; color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .side { font-size: 0.75em; color: var(--muted); display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.row .ic-box { width: 34px; height: 34px; border-radius: 10px; background: var(--primary-soft); color: var(--primary-text); display: flex; align-items: center; justify-content: center; flex: none; }
+.row.danger { color: var(--red); }
+.row.danger .ic-box { background: var(--red-soft); color: var(--red); }
+.section-title { font-size: 0.8em; font-weight: 700; color: var(--muted); padding: 4px 4px 0; }
+.check { display: flex; gap: 10px; align-items: flex-start; padding: 12px; }
+.check .mark { width: 26px; height: 26px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; background: var(--inset); color: var(--faint); font-weight: 700; }
+.check.done .mark { background: var(--green-soft); color: var(--green); }
+.check .body { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.check .body b { display: block; }
+.search { position: sticky; top: 0; }
+.code-box {
+  direction: ltr; text-align: center; font-size: 1.7em; font-weight: 800; letter-spacing: 2px; padding: 14px 6px; border-radius: 12px;
+  background: var(--gold-soft); color: var(--gold-text); user-select: all;
+}
+.credit { text-align: center; font-size: 0.8em; color: var(--faint); padding: 8px 0 4px; }

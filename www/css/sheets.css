@@ -1,0 +1,17 @@
+/* Dialogs, menus and short messages */
+#layer .backdrop { position: fixed; inset: 0; top: 0; right: 0; bottom: 0; left: 0; background: var(--backdrop); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+.sheet {
+  width: 100%; max-width: 520px; background: var(--surface); border-radius: 18px 18px 0 0; padding: 14px 12px 16px;
+  display: flex; flex-direction: column; gap: 10px; max-height: 88%; overflow-y: auto;
+}
+.sheet h2 { font-size: 1.08em; }
+.sheet p { color: var(--ink-2); }
+.sheet .menu-item { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 10px; border: 0; background: var(--inset); width: 100%; text-align: right; cursor: pointer; font-weight: 600; }
+.sheet .menu-item.danger { color: var(--red); background: var(--red-soft); }
+.toast {
+  position: fixed; bottom: calc(var(--tabs-h) + 12px); right: 12px; left: 12px; z-index: 30; padding: 10px 14px; border-radius: 12px;
+  background: #1B2230; color: #fff; text-align: center; font-size: 0.92em; opacity: 0; transform: translateY(10px); transition: all .2s; pointer-events: none;
+}
+.toast.show { opacity: 1; transform: none; }
+.viewer { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: #000; z-index: 25; display: flex; align-items: center; justify-content: center; border: 0; padding: 0; width: 100%; }
+.viewer img { max-height: 100%; object-fit: contain; }

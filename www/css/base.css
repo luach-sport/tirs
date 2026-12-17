@@ -1,0 +1,89 @@
+/* טיר'ס – fonts, colours (light and dark), resets */
+@font-face {
+  font-family: 'Rubik';
+  src: url('../fonts/Rubik-var.ttf') format('truetype');
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  --bg: #F3F1EA;
+  --surface: #FFFFFF;
+  --inset: #EAE6DA;
+  --line: #E0DBCD;
+  --ink: #1B2230;
+  --ink-2: #333D4F;
+  --muted: #5E6779;
+  --faint: #8C93A1;
+  --primary: #1F4E8C;
+  --primary-press: #163A6B;
+  --primary-soft: #DCE6F4;
+  --primary-text: #1F4E8C;
+  --on-primary: #FFFFFF;
+  --gold: #E8B94A;
+  --gold-soft: #FBF0D3;
+  --gold-text: #7A5500;
+  --green: #1D7A45;
+  --green-soft: #E2F4E6;
+  --red: #B3261E;
+  --red-soft: #FDECEA;
+  --bubble-me: #1F4E8C;
+  --bubble-me-ink: #FFFFFF;
+  --bubble-them: #FFFFFF;
+  --focus: #E8B94A;
+  --shadow: 0 1px 2px rgba(27, 34, 48, 0.06);
+  --backdrop: rgba(10, 16, 28, 0.55);
+  --top-h: 46px;
+  --tabs-h: 52px;
+  --fs: 15px;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #0E131C;
+  --surface: #171E2A;
+  --inset: #202938;
+  --line: #273142;
+  --ink: #ECEFF5;
+  --ink-2: #CDD3DE;
+  --muted: #9AA3B3;
+  --faint: #6E7788;
+  --primary: #6E9EE0;
+  --primary-press: #5687CC;
+  --primary-soft: #1C2B44;
+  --primary-text: #9CC0F0;
+  --on-primary: #0E131C;
+  --gold-soft: #3A2F14;
+  --gold-text: #F2CF7C;
+  --green: #6CCB91;
+  --green-soft: #15301F;
+  --red: #F08A80;
+  --red-soft: #3A1A18;
+  --bubble-me: #2B5A99;
+  --bubble-me-ink: #FFFFFF;
+  --bubble-them: #202938;
+  --shadow: none;
+  color-scheme: dark;
+}
+:root.big { --fs: 18px; --top-h: 50px; --tabs-h: 58px; }
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; height: 100%; }
+body {
+  font-family: 'Rubik', system-ui, sans-serif;
+  font-size: var(--fs);
+  line-height: 1.45;
+  background: var(--bg);
+  color: var(--ink);
+  overflow: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+button, input, textarea, select { font: inherit; color: inherit; }
+img { max-width: 100%; display: block; }
+h1, h2, h3, p { margin: 0; }
+.i { width: 1.3em; height: 1.3em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.muted { color: var(--muted); }
+.faint { color: var(--faint); }
+.small { font-size: 0.85em; }
+.center { text-align: center; }
+.hidden { display: none !important; }
+bdi { unicode-bidi: isolate; }

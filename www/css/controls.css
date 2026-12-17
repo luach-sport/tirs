@@ -1,0 +1,50 @@
+/* Buttons, fields, cards and the keypad focus ring */
+.btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+  min-height: 46px; padding: 8px 14px; border-radius: 12px; border: 0; cursor: pointer;
+  background: var(--primary); color: var(--on-primary); font-weight: 700; text-align: center;
+}
+.btn:active { background: var(--primary-press); }
+.btn.soft { background: var(--primary-soft); color: var(--primary-text); }
+.btn.plain { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+.btn.danger { background: var(--red-soft); color: var(--red); }
+.btn.gold { background: var(--gold); color: #3A2A00; }
+.btn.small { min-height: 36px; width: auto; padding: 4px 12px; font-size: 0.9em; border-radius: 10px; }
+.btn[disabled] { opacity: 0.5; }
+.row-btns { display: flex; gap: 8px; }
+.row-btns > * { flex: 1; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field label { font-size: 0.88em; font-weight: 600; color: var(--ink-2); }
+.input, textarea.input {
+  width: 100%; min-height: 44px; padding: 9px 12px; border-radius: 10px; border: 1.5px solid var(--line);
+  background: var(--surface); color: var(--ink); outline: none;
+}
+textarea.input { resize: none; min-height: 90px; line-height: 1.45; }
+.input:focus { border-color: var(--primary); }
+.input.code { direction: ltr; text-align: center; letter-spacing: 3px; font-size: 1.25em; font-weight: 700; }
+.hint { font-size: 0.82em; color: var(--muted); }
+.error { color: var(--red); font-size: 0.88em; font-weight: 600; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; box-shadow: var(--shadow); }
+.card h2 { font-size: 1.05em; margin-bottom: 4px; }
+.tag {
+  display: inline-flex; align-items: center; gap: 3px; font-size: 0.74em; font-weight: 700; padding: 1px 7px; border-radius: 99px;
+  background: var(--primary-soft); color: var(--primary-text); vertical-align: middle; white-space: nowrap;
+}
+.tag.gold { background: var(--gold-soft); color: var(--gold-text); }
+.tag.red { background: var(--red-soft); color: var(--red); }
+.tag.green { background: var(--green-soft); color: var(--green); }
+.avatar {
+  width: 38px; height: 38px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+  color: #fff; font-weight: 700; font-size: 0.95em;
+}
+.avatar.s { width: 32px; height: 32px; font-size: 0.85em; }
+/* the keypad: whatever has focus is clearly marked */
+.kbd :focus { outline: 3px solid var(--focus) !important; outline-offset: 1px; }
+.kbd .input:focus { outline-offset: -1px; }
+:focus { outline: none; }
+.switch {
+  width: 46px; height: 28px; border-radius: 14px; background: var(--faint); position: relative; flex: none; transition: background .15s;
+}
+.switch::after { content: ''; position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: right .15s; }
+.switch.on { background: var(--green); }
+.switch.on::after { right: 21px; }

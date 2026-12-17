@@ -1,0 +1,5 @@
+/* Old WebViews without flex "gap" (index.html adds .nogap): margins instead */
+.nogap .page > * + *, .nogap .post > * + *, .nogap .sheet > * + *, .nogap .chat > * + *, .nogap .field > * + *,
+.nogap .check .body > * + * { margin-top: 10px; }
+.nogap .row > * + *, .nogap .post-head > * + *, .nogap .row-btns > * + *, .nogap .writer > * + *, .nogap .status > * + *,
+.nogap #top > * + * { margin-right: 8px; }

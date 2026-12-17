@@ -1,0 +1,8 @@
+node_modules/
+android/
+www/cap-runtime.js
+*.jks
+*.keystore
+!signing/release.jks
+.DS_Store
+tests/shots/

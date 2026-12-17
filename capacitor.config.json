@@ -1,0 +1,10 @@
+{
+  "appId": "com.luachsport.tirs",
+  "appName": "Tirs",
+  "webDir": "www",
+  "backgroundColor": "#F3F1EA",
+  "android": {
+    "backgroundColor": "#F3F1EA",
+    "allowMixedContent": false
+  }
+}
