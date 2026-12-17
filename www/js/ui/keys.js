@@ -33,9 +33,10 @@
     const k = e.key;
     const arrows = { ArrowDown: 1, ArrowUp: -1, ArrowLeft: 1, ArrowRight: -1 };
     if (!(k in arrows) && k !== 'Enter' && k !== 'Escape' && k !== 'Backspace' && k !== 'GoBack') return;
-    document.documentElement.classList.add('kbd');
     const a = document.activeElement;
-    const typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA');
+    const typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
+    if (typing && k === 'Backspace') return; // deleting text: always the field's own
+    document.documentElement.classList.add('kbd');
     if (k === 'Escape' || k === 'GoBack' || (k === 'Backspace' && !typing)) { if (T.R.back()) e.preventDefault(); return; }
     if (k === 'Enter') {
       if (a && a.tagName === 'TEXTAREA') return; // new line
