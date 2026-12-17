@@ -44,7 +44,12 @@ final class Updater {
         this.ctx = m.ctx;
         this.prefs = ctx.getSharedPreferences("tirs", Context.MODE_PRIVATE);
         files = new UpdateFiles(new File(ctx.getFilesDir(), "update"), installedVersion(ctx), new File(ctx.getApplicationInfo().sourceDir),
-            this::sameApp, () -> { Alerts.updateReady(ctx, files.readyVersion()); m.changed(); });
+            this::sameApp, this::becameReady);
+    }
+
+    private void becameReady() {
+        Alerts.updateReady(ctx, files.readyVersion());
+        m.changed();
     }
 
     @SuppressWarnings("deprecation")
