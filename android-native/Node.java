@@ -28,6 +28,8 @@ final class Node {
     private final Map<String, JSONObject> seen = new HashMap<>();
     private final Set<String> undecodable = new HashSet<>();
     private Groups groups;
+    private Map<String, String> lastEdits = new HashMap<>();
+    private Set<String> atMe = new HashSet<>();
     private int groupsAt = -1;
 
     Node(Keys keys, Net net, Store store) {
@@ -74,20 +76,39 @@ final class Node {
         return last == null ? null : image(last.key());
     }
 
-    /** A message in a chat: "main", a person's id, or "g:<group>". quote = the key of the message it answers. */
-    Env send(String chat, String text, String img, String quote) throws Exception {
+    /** A message in a chat: "main", a person's id, or "g:<group>". quote = the message it answers; mentions = tagged user ids. */
+    Env send(String chat, String text, String img, String quote, List<String> mentions) throws Exception {
         JSONObject c = content(text, img, MAX_IMAGE_B64);
         if (quote != null && !quote.isEmpty()) c.put("q", quote);
-        if (MAIN.equals(chat)) return write("post", "", net.key, c);
+        if (mentions != null && !mentions.isEmpty()) c.put("mn", new JSONArray(mentions));
+        return writeInChat(chat, "post", "dm", "gm", c);
+    }
+
+    Env send(String chat, String text, String img, String quote) throws Exception { return send(chat, text, img, quote, null); }
+
+    /** Writes into a chat with the chat's own lock: everyone, the two people, or the group's current key. */
+    private Env writeInChat(String chat, String mainType, String dmType, String gmType, JSONObject c) throws Exception {
+        if (MAIN.equals(chat)) return write(mainType, "", net.key, c);
         if (chat.startsWith("g:")) {
             String g = chat.substring(2);
             Group gr = groups().get(g);
             if (gr == null || !gr.members.contains(keys.id) || gr.myKey == null) throw new IllegalStateException("not in group");
-            return write("gm", "g" + g + ":" + gr.version, gr.myKey, c);
+            return write(gmType, "g" + g + ":" + gr.version, gr.myKey, c);
         }
         byte[] pub = store.pubOf(chat);
         if (pub == null) throw new IllegalStateException("unknown person");
-        return write("dm", chat, keys.dmKey(pub, net.key), c);
+        return write(dmType, chat, keys.dmKey(pub, net.key), c);
+    }
+
+    /** Changes the text of my own message (everyone in that chat sees "נערך"). */
+    Env edit(String key, String text) throws Exception {
+        Env target = byKey(key);
+        if (target == null || !target.a.equals(keys.id)) throw new IllegalStateException("not my message");
+        String chat = chatOf(target);
+        if (chat == null) throw new IllegalStateException("not a chat message");
+        String x = clip(text, MAX_TEXT);
+        if (x.isEmpty()) throw new IllegalStateException("empty");
+        return writeInChat(chat, "ed", "ed", "ed", new JSONObject().put("r", key).put("x", x));
     }
 
     Env post(String text, String img) throws Exception { return send(MAIN, text, img, null); }
@@ -328,23 +349,25 @@ final class Node {
         try { return store.get(key.substring(0, c), Integer.parseInt(key.substring(c + 1))); } catch (Exception e) { return null; }
     }
 
+    /** Messages to a group have o = "g<group>:<version>" (user ids are hex, they never start with "g"). */
+    private static boolean toGroup(Env e) { return e.o != null && e.o.startsWith("g") && e.o.indexOf(':') > 0; }
+
+    /** The key of an envelope: by whom it is for – everyone (o empty), a person, or a group. */
     private byte[] keyFor(Env e) {
-        if ("dm".equals(e.y) || "sv".equals(e.y)) {
-            String other = e.a.equals(keys.id) ? e.o : keys.id.equals(e.o) ? e.a : null;
-            byte[] pub = other == null ? null : store.pubOf(other);
-            return pub == null ? null : keys.dmKey(pub, net.key);
-        }
-        if ("gm".equals(e.y)) {
+        if (e.o == null || e.o.isEmpty()) return net.key;
+        if (toGroup(e)) {
             String[] g = groupOf(e);
             Group gr = g == null ? null : groups().get(g[0]);
             try { return gr == null ? null : gr.keysByVersion.get(Integer.parseInt(g[1])); } catch (Exception x) { return null; }
         }
-        return net.key;
+        String other = e.a.equals(keys.id) ? e.o : keys.id.equals(e.o) ? e.a : null;
+        byte[] pub = other == null ? null : store.pubOf(other);
+        return pub == null ? null : keys.dmKey(pub, net.key);
     }
 
     /** The content with the right key; group messages try every key of the group this phone has. */
     private JSONObject open(Env e) {
-        if (!"gm".equals(e.y)) return e.content(keyFor(e));
+        if (!toGroup(e)) return e.content(keyFor(e));
         byte[] exact = keyFor(e);
         JSONObject c = exact == null ? null : e.content(exact);
         if (c != null) return c;
@@ -362,7 +385,7 @@ final class Node {
         if (c != null || undecodable.contains(k)) return c;
         c = open(e);
         if (c == null) {
-            if (!"gm".equals(e.y)) undecodable.add(k); // a group key may still arrive
+            if (!toGroup(e)) undecodable.add(k); // a group key may still arrive
             return null;
         }
         if (c.has("i")) c = copyWithout(c, "i");
@@ -388,13 +411,30 @@ final class Node {
     }
 
     /** Which chat an envelope belongs to, from my point of view (null = not a chat message, or not for me). */
-    private String chatOf(Env e) {
+    String chatOf(Env e) {
         switch (e.y) {
             case "post": return MAIN;
             case "dm": return e.a.equals(keys.id) ? e.o : keys.id.equals(e.o) ? e.a : null;
             case "gm": { String[] g = groupOf(e); return g == null ? null : "g:" + g[0]; }
             default: return null;
         }
+    }
+
+    /** A chat's name for notifications: the yeshiva, the group, or the person. */
+    synchronized String chatTitle(String chat) {
+        if (MAIN.equals(chat)) {
+            String admin = store.adminId();
+            for (Env e : store.all()) if ("gen".equals(e.y) && e.a.equals(admin)) { JSONObject c = decode(e); if (c != null) return c.optString("n", "הישיבה"); }
+            return "הישיבה";
+        }
+        if (chat.startsWith("g:")) { Group g = groups().get(chat.substring(2)); return g == null ? "קבוצה" : g.name; }
+        return nameOf(chat);
+    }
+
+    synchronized String nameOf(String user) {
+        String n = "";
+        for (Env e : store.all()) if ("prof".equals(e.y) && e.a.equals(user)) { JSONObject c = decode(e); if (c != null) n = c.optString("n"); }
+        return n.isEmpty() ? "מישהו" : n;
     }
 
     /** Everything the screens need except pictures and the messages inside each chat. */
@@ -409,6 +449,7 @@ final class Node {
         Map<String, Integer> unread = new HashMap<>();
         Map<String, JSONArray> statuses = new HashMap<>();
         Map<String, JSONObject> views = new HashMap<>(); // my status → {viewer: time}
+        Map<String, String> edits = edits();
         List<Env> chatMsgs = new ArrayList<>();
         Map<String, Group> gs = groups();
         for (Env e : store.all()) {
@@ -461,6 +502,7 @@ final class Node {
             l.put(item);
         }
         Map<String, Env> last = new HashMap<>();
+        Set<String> mentioned = new HashSet<>();
         for (Env e : chatMsgs) {
             String chat = chatOf(e);
             if (chat == null) continue;
@@ -470,6 +512,7 @@ final class Node {
             if (!e.a.equals(keys.id) && !deleted.contains(e.key()) && (seenUpTo == null || e.t > seenUpTo)) {
                 Integer n = unread.get(chat);
                 unread.put(chat, n == null ? 1 : n + 1);
+                if (mentionsMe(decode(e))) mentioned.add(chat);
             }
         }
 
@@ -482,6 +525,8 @@ final class Node {
             pl.put(p);
         }
 
+        lastEdits = edits;
+        atMe = mentioned;
         JSONArray chats = new JSONArray();
         Env lm = last.get(MAIN);
         chats.put(chatRow(MAIN, netName.isEmpty() ? "הישיבה" : netName, lm, deleted, got, read, unread).put("main", true));
@@ -510,13 +555,33 @@ final class Node {
             .put("people", pl).put("chats", chats).put("groups", groupsOut).put("statuses", st).put("count", store.count());
     }
 
+    /** message key → its latest text, from its author's edits ("ed"). */
+    private Map<String, String> edits() {
+        Map<String, String> ed = new HashMap<>();
+        for (Env e : store.all()) {
+            if (!"ed".equals(e.y)) continue;
+            JSONObject c = decode(e);
+            Env target = c == null ? null : byKey(c.optString("r"));
+            if (target != null && target.a.equals(e.a)) ed.put(target.key(), c.optString("x"));
+        }
+        return ed;
+    }
+
+    boolean mentionsMe(JSONObject c) {
+        JSONArray mn = c == null ? null : c.optJSONArray("mn");
+        for (int i = 0; mn != null && i < mn.length(); i++) if (keys.id.equals(mn.optString(i))) return true;
+        return false;
+    }
+
     private JSONObject chatRow(String id, String name, Env e, Set<String> deleted, Set<String> got, Set<String> read, Map<String, Integer> unread) throws Exception {
-        JSONObject r = new JSONObject().put("id", id).put("n", name).put("unread", unread.containsKey(id) ? unread.get(id) : 0);
+        JSONObject r = new JSONObject().put("id", id).put("n", name).put("unread", unread.containsKey(id) ? unread.get(id) : 0)
+            .put("at", atMe.contains(id));
         if (e == null) return r.put("t", 0L);
         JSONObject c = decode(e);
         boolean del = deleted.contains(e.key());
+        String x = c == null ? "" : lastEdits.containsKey(e.key()) ? lastEdits.get(e.key()) : c.optString("x");
         return r.put("t", e.t).put("from", e.a).put("mine", e.a.equals(keys.id)).put("del", del)
-            .put("x", del || c == null ? "" : c.optString("x")).put("img", !del && c != null && c.optBoolean("img"))
+            .put("x", del ? "" : x).put("img", !del && c != null && c.optBoolean("img"))
             .put("got", got.contains(e.key())).put("read", read.contains(e.key()));
     }
 
@@ -538,6 +603,7 @@ final class Node {
                 for (int i = 0; r != null && i < r.length(); i++) { got.add(r.optString(i)); if ("rd".equals(e.y)) read.add(r.optString(i)); }
             } else if (chat.equals(chatOf(e))) msgs.add(e);
         }
+        Map<String, String> ed = edits();
         JSONArray out = new JSONArray();
         for (int i = Math.max(0, msgs.size() - max); i < msgs.size(); i++) {
             Env e = msgs.get(i);
@@ -548,11 +614,12 @@ final class Node {
             JSONObject m = new JSONObject().put("k", e.key()).put("a", e.a).put("t", e.t).put("mine", e.a.equals(keys.id)).put("del", del)
                 .put("ban", store.isBanned(e.a)).put("got", got.contains(e.key())).put("read", read.contains(e.key()));
             if (!del && c != null) {
-                m.put("x", c.optString("x")).put("img", c.optBoolean("img"));
+                m.put("x", ed.containsKey(e.key()) ? ed.get(e.key()) : c.optString("x")).put("img", c.optBoolean("img")).put("ed", ed.containsKey(e.key()));
+                if (c.has("mn")) m.put("mn", c.optJSONArray("mn"));
                 String q = c.optString("q", "");
                 Env qe = q.isEmpty() ? null : byKey(q);
                 JSONObject qc = qe == null ? null : decode(qe);
-                if (qc != null && !deleted.contains(q)) m.put("q", new JSONObject().put("k", q).put("a", qe.a).put("x", qc.optString("x")).put("img", qc.optBoolean("img")));
+                if (qc != null && !deleted.contains(q)) m.put("q", new JSONObject().put("k", q).put("a", qe.a).put("x", ed.containsKey(q) ? ed.get(q) : qc.optString("x")).put("img", qc.optBoolean("img")));
             }
             out.put(m);
         }

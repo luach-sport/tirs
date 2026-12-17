@@ -31,6 +31,7 @@
     if (u.ready > u.installed) return { ready: true, text: 'גרסה חדשה מוכנה. לחיצה להתקנה' };
     if (u.online === 'downloading') return { text: 'מוריד גרסה חדשה מהאינטרנט… ' + (u.progress || 0) + '%' };
     if (u.getting) return { text: 'מקבל גרסה חדשה בבלוטות\'… ' + u.getting.pct + '%' };
+    if (u.sent && Date.now() - u.sent.t < 90000) return { text: 'שולח את הגרסה החדשה ל' + T.D.name(u.sent.u) + '… ' + u.sent.pct + '%' };
     if (u.online === 'checking') return { text: 'בודק אם יש גרסה חדשה…' };
     if (u.online === 'none') return { text: 'יש לך את הגרסה האחרונה' };
     if (u.online === 'error') return { text: 'אין חיבור לאינטרנט. העדכון יגיע גם בבלוטות\' מחברים' };

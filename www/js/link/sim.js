@@ -11,7 +11,8 @@
   const S = {
     joined: q.indexOf('fresh') < 0, run: true, status: 'on', near: 3, lastSync: now - 95e3, seq: 1,
     people: [], msgs: [], groups: [], statuses: [], images: {}, readAt: {},
-    update: q.indexOf('upd') >= 0 ? { installed: 4, ready: 5, online: '', progress: 0 } : { installed: 5, ready: 0, online: '', progress: 0, getting: q.indexOf('getting') >= 0 ? { v: 6, pct: 45 } : null },
+    update: q.indexOf('upd') >= 0 ? { installed: 4, ready: 5, online: '', progress: 0 } : { installed: 5, ready: 0, online: '', progress: 0, size: 3208148, getting: q.indexOf('getting') >= 0 ? { v: 6, pct: 45, have: 1443666, size: 3208148 } : null,
+      sent: q.indexOf('sending') >= 0 ? { u: id('a1'), v: 5, pct: 62, t: now - 20e3 } : null },
     env: { sdk: 30, release: '11', model: 'Xiaomi Qin F21 Pro', xiaomi: true, bt: true, ble: true, btOn: true, locationNeeded: true, locationOn: true, perms: true, notifications: true, batteryFree: false, version: '1.0' }
   };
   const person = (pid, n, c, ab, ago, photo) => {
@@ -42,7 +43,7 @@
   msg('main', shimon, 'אמן! מזל טוב', 200e3, { q: { k: mz.k, a: david, x: mz.x, img: false } });
   msg(g1, moshe, 'מי בא לחזור על הסוגיה אחרי מנחה?', 5400e3);
   msg(g1, me, 'אני בפנים 👍', 5300e3);
-  msg(g1, shimon, 'גם אני, ליד החלון', 1500e3);
+  msg(g1, shimon, 'גם אני, ליד החלון. @יוסי כהן תביא את הגמרא?', 1500e3, { mn: [me] });
   msg(g2, rav, 'תזכורת: התורנות השבוע של שיעור ג', 86400e3 + 4000e3);
   msg(moshe, moshe, 'אתה בא לסדר א\' היום?', 1800e3);
   msg(moshe, me, 'כן בעזרת השם, אחרי ארוחת בוקר', 1700e3, { got: true, read: true });
@@ -81,7 +82,8 @@
   const row = (cid, extra) => {
     const list = S.msgs.filter((m) => chatOf(m) === cid);
     const last = list[list.length - 1];
-    const r = Object.assign({ id: cid, n: '', unread: list.filter((m) => m.a !== me && m.t > (S.readAt[cid] || 0)).length, t: 0 }, extra || {});
+    const fresh = list.filter((m) => m.a !== me && m.t > (S.readAt[cid] || 0));
+    const r = Object.assign({ id: cid, n: '', unread: fresh.length, at: fresh.some((m) => (m.mn || []).indexOf(me) >= 0), t: 0 }, extra || {});
     if (last) Object.assign(r, { t: last.t, from: last.a, mine: last.a === me, x: last.x, img: last.img, del: last.del, got: last.got, read: last.read });
     return r;
   };
@@ -120,6 +122,7 @@
           const x = msg(a.chat, me, a.x || '', 0);
           if (a.i) { x.img = true; S.images[x.k] = a.i; }
           if (a.q) { const o = S.msgs.filter((y) => y.k === a.q)[0]; if (o) x.q = { k: o.k, a: o.a, x: o.x, img: o.img }; }
+          if (a.mn && a.mn.length) x.mn = a.mn;
           changed(); return state();
         }
         case 'status': { const k = me + ':st' + (S.seq++); S.statuses.push({ a: me, k, t: Date.now(), x: a.x, bg: a.bg, img: !!a.i, views: [{ u: moshe, t: Date.now() - 60e3 }, { u: shimon, t: Date.now() - 300e3 }] }); if (a.i) S.images[k] = a.i; changed(); return state(); }
@@ -137,6 +140,9 @@
         case 'ban': S.people.forEach((p) => { if (p.id === a.u) p.ban = a.on !== false; }); changed(); return state();
         case 'run': S.run = a.on !== false; S.status = S.run ? 'on' : 'off'; changed(); return state();
         case 'leave': S.joined = false; changed(); return state();
+        case 'edit': S.msgs.forEach((x) => { if (x.k === a.k) { x.x = a.x; x.ed = true; } }); changed(); return state();
+        case 'takeChat': return { chat: '' };
+        case 'statusSeen': return {};
         case 'checkUpdate': S.update.online = 'none'; changed(); return state();
         case 'installUpdate': return { ok: true };
         case 'openLocation': S.env.locationOn = true; return { ok: true };

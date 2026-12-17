@@ -3,11 +3,13 @@
   'use strict';
   const T = window.T;
   T.A.msgMenu = (el) => {
+    if (T.justSwiped && T.justSwiped()) return; // that was a swipe to answer, not a tap
     const m = T.chatItem(el.getAttribute('data-k'));
     if (!m || m.del) return;
     const id = T.R.cur().p.id, items = [];
     if (T.$('#chat-text')) items.push({ label: 'תשובה', ic: 'reply', act: () => T.chatReply({ k: m.k, a: m.a, x: m.x, img: m.img }) });
     if (m.x) items.push({ label: 'העתקה', ic: 'copy', act: () => copy(m.x) });
+    if (m.mine && m.x && T.$('#chat-text')) items.push({ label: 'עריכה', ic: 'pencil', act: () => T.chatEdit(m) });
     if (!m.mine && id !== m.a) items.push({ label: T.pre('הודעה פרטית ל', T.D.name(m.a)), ic: 'chat', act: () => T.R.go('chat', { id: m.a }) });
     if (m.mine || (T.D.isAdmin() && id === 'main')) {
       items.push({ label: m.mine ? 'מחיקה אצל כולם' : 'מחיקה (מנהל)', ic: 'trash', danger: true, act: () => {

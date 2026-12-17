@@ -34,7 +34,7 @@ if [ -f "$WRAP" ]; then
 fi
 
 # 4) The background service and the restart after the phone turns on
-perl -0pi -e 's|</application>|        <service android:name=".MeshService" android:exported="false" android:foregroundServiceType="connectedDevice" />\n        <receiver android:name=".BootReceiver" android:exported="true">\n            <intent-filter>\n                <action android:name="android.intent.action.BOOT_COMPLETED" />\n                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n            </intent-filter>\n        </receiver>\n    </application>|' "$MAN"
+perl -0pi -e 's|</application>|        <service android:name=".MeshService" android:exported="false" android:foregroundServiceType="connectedDevice" />\n        <receiver android:name=".NotifReceiver" android:exported="false" />\n        <receiver android:name=".BootReceiver" android:exported="true">\n            <intent-filter>\n                <action android:name="android.intent.action.BOOT_COMPLETED" />\n                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n            </intent-filter>\n        </receiver>\n    </application>|' "$MAN"
 
 # Keypad phones: the screen keeps its size when the keyboard opens, so the bottom bar doesn't jump
 perl -0pi -e 's|(<activity\b[^>]*android:name="\.MainActivity")|$1 android:windowSoftInputMode="adjustResize"|' "$MAN"

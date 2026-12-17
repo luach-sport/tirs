@@ -18,7 +18,7 @@
       const iAdmin = g.ad.indexOf(T.D.view.me) >= 0;
       const members = g.m.map((id) => T.D.person(id)).sort((a, b) => (b.me - a.me) || ((g.ad.indexOf(b.id) >= 0) - (g.ad.indexOf(a.id) >= 0)));
       return '<div class="info-top">' + T.chatPic(p.id, 'xl') + '<h2><bdi>' + T.esc(g.n) + '</bdi></h2><span class="muted">קבוצה · ' + T.plural(g.m.length, 'משתתף אחד', 'משתתפים') + '</span>' +
-        '<span class="small faint">נוצרה על ידי ' + T.esc(T.D.name(g.by)) + ', ' + T.esc(T.dayName(g.created)) + '</span>' +
+        '<span class="small faint">' + (g.by === T.D.view.me ? 'יצרת את הקבוצה' : 'נוצרה על ידי ' + T.esc(T.D.name(g.by))) + ', ' + T.esc(T.dayName(g.created)) + '</span>' +
         (iAdmin ? '<div class="info-actions"><button class="btn soft" data-act="giRename">' + T.ic('pencil') + 'שינוי שם</button><button class="btn soft" data-act="giAdd">' + T.ic('plus') + 'הוספה</button></div>' : '') + '</div>' +
         '<div class="info-block"><div class="lbl">🔒 הצפנה</div>רק חברי הקבוצה יכולים לקרוא את ההודעות, גם כשהן עוברות דרך טלפונים של אחרים.</div>' +
         '<div class="info-block" style="padding:0"><div class="wa-head">' + T.plural(g.m.length, 'משתתף אחד', 'משתתפים') + '</div>' +

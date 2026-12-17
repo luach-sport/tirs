@@ -17,6 +17,25 @@ final class UpdateFiles implements Sync.Updates {
     /** The Android check of a finished file: our package name, our signature, and exactly this version. */
     interface Checker { boolean ok(File apk, int version); }
 
+    /** For the screens and the progress notification. */
+    interface Progress {
+        void receiving(int v, long have, long size);
+        void sending(String toUser, int v, long upTo, long size);
+    }
+
+    private Progress progress;
+    private JSONObject lastSent;
+
+    void setProgress(Progress p) { progress = p; }
+
+    /** {u, v, o, s, t}: whom this phone last sent the new version to, how far, and when. */
+    synchronized JSONObject lastSent() { return lastSent; }
+
+    @Override public synchronized void sending(String toUser, int v, long upTo, long size) {
+        try { lastSent = new JSONObject().put("u", toUser == null ? "" : toUser).put("v", v).put("o", upTo).put("s", size).put("t", System.currentTimeMillis()); } catch (Exception ignored) { }
+        if (progress != null) progress.sending(toUser, v, upTo, size);
+    }
+
     static final int MAX_SIZE = 40 * 1024 * 1024;
 
     private final File dir, part, partInfo, ready, readyInfo;
@@ -95,6 +114,7 @@ final class UpdateFiles implements Sync.Updates {
             }
             if (off != part.length() || off + data.length > size) return; // not the next piece
             try (FileOutputStream out = new FileOutputStream(part, true)) { out.write(data); }
+            if (progress != null) progress.receiving(v, part.length(), size);
             if (part.length() == size) finish();
         } catch (Exception e) { clearPart(); }
     }

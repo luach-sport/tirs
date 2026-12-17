@@ -45,6 +45,17 @@ final class Updater {
         this.prefs = ctx.getSharedPreferences("tirs", Context.MODE_PRIVATE);
         files = new UpdateFiles(new File(ctx.getFilesDir(), "update"), installedVersion(ctx), new File(ctx.getApplicationInfo().sourceDir),
             this::sameApp, this::becameReady);
+        files.setProgress(new UpdateFiles.Progress() {
+            private int last = -1;
+            @Override public void receiving(int v, long have, long size) {
+                int pct = (int) (100 * have / Math.max(1, size));
+                if (pct == last) return;
+                last = pct;
+                Alerts.updateProgress(ctx, v, pct);
+                m.changed();
+            }
+            @Override public void sending(String toUser, int v, long upTo, long size) { m.changed(); }
+        });
     }
 
     private void becameReady() {
@@ -89,7 +100,12 @@ final class Updater {
         try {
             s.put("installed", files.installedVersion()).put("ready", files.readyVersion()).put("online", online).put("progress", progress);
             JSONObject g = files.getting();
-            if (g != null) s.put("getting", new JSONObject().put("v", g.optInt("v")).put("pct", (int) (100 * g.optLong("o") / Math.max(1, g.optLong("s")))));
+            if (g != null) s.put("getting", new JSONObject().put("v", g.optInt("v")).put("pct", (int) (100 * g.optLong("o") / Math.max(1, g.optLong("s"))))
+                .put("have", g.optLong("o")).put("size", g.optLong("s")));
+            JSONObject sent = files.lastSent();
+            if (sent != null) s.put("sent", new JSONObject().put("u", sent.optString("u")).put("v", sent.optInt("v"))
+                .put("pct", (int) (100 * sent.optLong("o") / Math.max(1, sent.optLong("s")))).put("t", sent.optLong("t")));
+            s.put("size", files.bestSize());
         } catch (Exception ignored) { }
         return s;
     }

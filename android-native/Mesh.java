@@ -178,6 +178,7 @@ final class Mesh {
     void read(String chat, long upTo) throws Exception {
         if (node == null) return;
         node.read(chat, upTo);
+        Alerts.clearChat(ctx, chat);
         JSONObject r = new JSONObject();
         for (Map.Entry<String, Long> e : node.readAt.entrySet()) r.put(e.getKey(), e.getValue());
         prefs.edit().putString("readAt", r.toString()).apply();

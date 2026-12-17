@@ -88,9 +88,21 @@ public class MeshPlugin extends Plugin {
         act(call, () -> mesh.node.profile(call.getString("name", ""), call.getString("shiur", ""), call.getString("about", ""), call.getString("photo", null)));
     }
 
-    /** chat: "main", a person's id, or "g:<group>". */
+    /** chat: "main", a person's id, or "g:<group>". mn: the tagged user ids. */
     @PluginMethod public void send(PluginCall call) {
-        act(call, () -> mesh.node.send(call.getString("chat", ""), call.getString("x", ""), call.getString("i", null), call.getString("q", null)));
+        act(call, () -> mesh.node.send(call.getString("chat", ""), call.getString("x", ""), call.getString("i", null), call.getString("q", null),
+            call.getArray("mn") == null ? null : list(call.getArray("mn"))));
+    }
+
+    @PluginMethod public void edit(PluginCall call) { act(call, () -> mesh.node.edit(call.getString("k", ""), call.getString("x", ""))); }
+
+    /** The chat a tapped notification wants to open (once), or "". */
+    @PluginMethod public void takeChat(PluginCall call) {
+        JSObject r = new JSObject();
+        String c = MainActivity.pendingChat;
+        MainActivity.pendingChat = null;
+        r.put("chat", c == null ? "" : c);
+        call.resolve(r);
     }
 
     @PluginMethod public void status(PluginCall call) {

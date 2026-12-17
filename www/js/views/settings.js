@@ -19,7 +19,7 @@
         row('go', 'share', 'הזמנת חברים', T.D.isAdmin() ? 'שליחת האפליקציה וקוד ההצטרפות' : 'שליחת האפליקציה בבלוטות\'', { v: 'invite' }) +
         row('go', 'shield', 'הגדרות הטלפון', 'בלוטות\', סוללה, הפעלה אוטומטית', { v: 'guide' }) +
         '</div>' +
-        '<div class="list">' + row('updRow', 'down', 'עדכון האפליקציה' + (T.updLine().ready ? ' <span class="tag green">חדש</span>' : ''), T.esc(T.updLine().text)) + '</div>' +
+        '<div class="list">' + row('go', 'down', 'עדכון האפליקציה' + (T.updLine().ready ? ' <span class="tag green">חדש</span>' : ''), T.esc(T.updLine().text), { v: 'update' }) + '</div>' +
         '<div class="list">' + row('go', 'info', 'איך טיר\'ס עובדת', 'הסבר מלא: איך הודעות עוברות, כמה זמן, פרטיות ועוד', { v: 'how' }) + '</div>' +
         '<div class="section-title">תצוגה</div><div class="list">' +
         row('theme', 'moon', 'מראה', themeName[T.prefs.theme()] || '') +

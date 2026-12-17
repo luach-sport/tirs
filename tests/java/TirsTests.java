@@ -264,6 +264,21 @@ public class TirsTests {
         for (int i = 0; i < adm2.length(); i++) if (adm2.getJSONObject(i).getJSONArray("items").getJSONObject(0).has("views")) adminSees = true;
         check(!adminSees, "רק מי שהעלה את הסטטוס רואה מי צפה (המנהל שהעביר לא רואה)");
 
+        // editing and tagging
+        Env typo = avi.node.dm(ben.node.id(), "שלום בם", null);
+        avi.node.edit(typo.key(), "שלום בן");
+        meet(avi, ben, 100);
+        JSONObject fixed = find(ben.node.chat(avi.node.id(), 100), typo.key());
+        check(fixed != null && "שלום בן".equals(fixed.getString("x")) && fixed.getBoolean("ed"), "עריכת הודעה מגיעה לכולם ומסומנת \"נערכה\"");
+        check(admin.node.decode(avi.node.store.get(avi.node.id(), avi.node.store.max(avi.node.id()))) == null, "עריכה של הודעה פרטית מוצפנת כמו ההודעה");
+        boolean notMine = false;
+        try { ben.node.edit(typo.key(), "זיוף"); } catch (IllegalStateException e) { notMine = true; }
+        check(notMine, "אי אפשר לערוך הודעה של מישהו אחר");
+        Env tag = avi.node.send(Node.MAIN, "@בן תראה את זה", null, null, java.util.Arrays.asList(ben.node.id()));
+        meet(avi, ben, 100);
+        check(chatRow(ben, Node.MAIN).getBoolean("at") && find(main(ben), tag.key()).getJSONArray("mn").getString(0).equals(ben.node.id()), "בן רואה שתייגו אותו");
+        check(!chatRow(avi, Node.MAIN).getBoolean("at"), "מי שתייג לא מסומן כמתויג");
+
         Env oops = avi.node.dm(ben.node.id(), "טעות", null);
         avi.node.delete(oops.key());
         meet(avi, ben, 100);

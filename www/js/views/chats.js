@@ -41,7 +41,7 @@
         return '<button class="wa-row' + (c.unread ? ' unread' : '') + '" data-act="openChat" data-id="' + T.esc(c.id) + '" data-k="c' + T.esc(c.id) + '">' +
           T.chatPic(c.id) + '<span class="body"><span class="line1"><span class="name"><bdi>' + T.esc(T.D.chatTitle(c.id)) + '</bdi></span><span class="time">' + T.esc(T.chatTime(c.t)) + '</span></span>' +
           '<span class="line2"><span class="prev">' + T.preview(c, group) + '</span>' +
-          (c.main ? T.ic('pin', 'pin') : '') + (c.unread ? '<span class="count">' + (c.unread > 99 ? '99+' : c.unread) + '</span>' : '') + '</span></span></button>';
+          (c.main ? T.ic('pin', 'pin') : '') + (c.at && c.unread ? '<span class="count" title="תייגו אותך">@</span>' : '') + (c.unread ? '<span class="count">' + (c.unread > 99 ? '99+' : c.unread) + '</span>' : '') + '</span></span></button>';
       }).join('') + '</div>';
       if (!(v && v.banned)) html += '<button class="fab" data-act="go" data-v="contacts" data-p=\'{"pick":true}\' aria-label="צ\'אט חדש">' + T.ic('chat') + '</button>';
       return html;

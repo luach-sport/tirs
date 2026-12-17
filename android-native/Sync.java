@@ -32,6 +32,8 @@ final class Sync {
         byte[] read(long off, int len);
         JSONObject getting();
         void got(int v, String h, long size, long off, byte[] data);
+        /** This meeting sends `toUser` the new version up to byte `upTo` of `size`. */
+        void sending(String toUser, int v, long upTo, long size);
     }
 
     static final int UPDATE_PIECE = 12 * 1024, UPDATE_PER_MEETING = 640 * 1024;
@@ -174,6 +176,7 @@ final class Sync {
             budget -= d.length;
             updateSent += d.length;
         }
+        if (updateSent > 0) updates.sending(peerUser, mine, off, size);
     }
 
     private void sendMissing(JSONObject peerVec, JSONObject peerU) throws Exception {
