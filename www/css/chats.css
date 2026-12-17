@@ -57,3 +57,15 @@
   .wa-row { gap: 8px; padding: 7px 8px; min-height: 58px; }
   .pic { width: 40px; height: 40px; }
 }
+/* the network line on the network screen */
+.status {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; border-radius: 12px; text-align: right;
+  background: var(--surface); border: 1px solid var(--line); font-size: 0.88em; color: var(--ink-2);
+}
+.status .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--faint); flex: none; }
+.status.ok .dot { background: #2BA35C; box-shadow: 0 0 0 3px rgba(43, 163, 92, 0.2); }
+.status.warn { background: var(--gold-soft); color: var(--gold-text); border-color: transparent; }
+.status.warn .dot { background: var(--gold); }
+.status.bad { background: var(--red-soft); color: var(--red); border-color: transparent; }
+.status.bad .dot { background: var(--red); }
+.status .txt { flex: 1; }

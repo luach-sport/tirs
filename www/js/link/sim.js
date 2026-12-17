@@ -57,7 +57,8 @@
 
   const chatOf = (m) => (m.chat === me ? m.a : m.chat);
   const state = () => {
-    const s = { joined: S.joined, run: S.run, status: S.status, near: S.near, lastSync: S.lastSync, lastNew: now, syncs: 12, canAdvertise: true, refused: '', update: S.update };
+    const s = { joined: S.joined, run: S.run, status: S.status, near: S.near, lastSync: S.lastSync, lastNew: now, syncs: 12, canAdvertise: true, refused: '', update: S.update, lastError: '',
+      peers: [{ node: 'a1b2c3d4', u: moshe, seen: now - 20e3, ok: now - 25e3, err: '', rssi: -58 }, { node: 'b2c3d4e5', u: shimon, seen: now - 60e3, ok: now - 400e3, err: 'disconnected 8', rssi: -84 }, { node: '?11:22:33:44:55:66', u: '', seen: now - 900e3, ok: 0, err: 'slow connect', rssi: -90 }] };
     if (S.joined) { s.me = me; s.amAdmin = me === admin; s.count = S.msgs.length; s.banned = false; if (me === admin) s.code = '4831-2207-9154'; }
     return s;
   };

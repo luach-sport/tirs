@@ -41,6 +41,9 @@ final class Mesh {
     final Map<String, Long> near = new HashMap<>();
     long lastSync = 0, lastNew = 0;
     String lastPeer = "", status = "off", refused = "";
+    volatile String lastError = "";
+    /** node → what the "network" screen shows about each nearby phone. */
+    private final Map<String, JSONObject> peers = new HashMap<>();
     boolean canAdvertise = true;
     int syncs = 0;
 
@@ -206,10 +209,46 @@ final class Mesh {
         changed();
     }
 
-    void synced(String peerUser, boolean ok, String why) {
+    void synced(String peerNode, String peerUser, boolean ok, String why) {
         if (ok) { lastSync = System.currentTimeMillis(); syncs++; lastPeer = peerUser; refused = ""; }
         else if (why != null && why.startsWith("refused")) refused = why;
+        if (peerNode != null && !peerNode.isEmpty()) {
+            JSONObject p = peer(peerNode);
+            try {
+                if (peerUser != null && !peerUser.isEmpty()) p.put("u", peerUser);
+                if (ok) p.put("ok", System.currentTimeMillis()).put("err", ""); else p.put("err", why == null ? "" : why);
+            } catch (Exception ignored) { }
+        }
+        if (!ok && why != null) lastError = why;
         changed();
+    }
+
+    private JSONObject peer(String node) {
+        synchronized (peers) {
+            JSONObject p = peers.get(node);
+            if (p == null) {
+                p = new JSONObject();
+                try { p.put("node", node).put("u", "").put("seen", 0L).put("ok", 0L).put("err", "").put("rssi", 0); } catch (Exception ignored) { }
+                peers.put(node, p);
+            }
+            return p;
+        }
+    }
+
+    void peerSeen(String node, int rssi) {
+        try { peer(node).put("seen", System.currentTimeMillis()).put("rssi", rssi); } catch (Exception ignored) { }
+    }
+
+    void peerFailed(String node, String why) {
+        try { peer(node).put("err", why == null ? "" : why); } catch (Exception ignored) { }
+        lastError = why == null ? "" : why;
+    }
+
+    JSONArray peersList() {
+        JSONArray a = new JSONArray();
+        long cut = System.currentTimeMillis() - 30 * 60_000L;
+        synchronized (peers) { for (JSONObject p : peers.values()) if (p.optLong("seen") > cut || p.optLong("ok") > cut) a.put(p); }
+        return a;
     }
 
     int nearCount() {
@@ -229,7 +268,7 @@ final class Mesh {
         try {
             s.put("joined", node != null).put("run", wantsRunning()).put("status", status).put("near", nearCount())
                 .put("lastSync", lastSync).put("lastNew", lastNew).put("syncs", syncs).put("canAdvertise", canAdvertise)
-                .put("refused", refused).put("update", updater.state());
+                .put("refused", refused).put("update", updater.state()).put("peers", peersList()).put("lastError", lastError);
             if (node != null) {
                 s.put("me", node.id()).put("amAdmin", node.amAdmin()).put("count", node.store.count())
                     .put("banned", node.store.isBanned(node.id()));

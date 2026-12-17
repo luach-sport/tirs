@@ -51,7 +51,8 @@ final class Ble {
     static final UUID OUT = UUID.fromString("7d2a0003-5c3e-4b8a-9a1f-2f1b7e0c71a5");
     static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     static final int MANUF = 0x0F7E;
-    private static final long SCAN_ON = 10_000, SCAN_OFF = 20_000, SESSION_MAX = 120_000, RESYNC = 20_000, RESYNC_BLIND = 60_000;
+    private static final long SCAN_ON_OPEN = 12_000, SCAN_OFF_OPEN = 3_000, SCAN_ON_BG = 8_000, SCAN_OFF_BG = 14_000;
+    private static final long SESSION_MAX = 150_000, AGAIN = 4_000, RESYNC_BLIND = 60_000, RECENT = 180_000;
 
     private final Mesh m;
     private final Context ctx;
@@ -69,7 +70,6 @@ final class Ble {
     private int advVersion;
     private BroadcastReceiver btState;
 
-    private final Map<String, Long> lastSync = new HashMap<>();
     private final Map<String, Peer> serverPeers = new HashMap<>();
     private final ArrayDeque<Object[]> notifyQ = new ArrayDeque<>();
     private boolean notifying;
@@ -118,6 +118,8 @@ final class Ble {
         gen++;
         m.h.removeCallbacks(watchdog);
         m.h.removeCallbacks(readvertise);
+        m.h.removeCallbacks(pumpLater);
+        pending.clear();
         try { if (scanning && scanner != null) scanner.stopScan(scanCb); } catch (Exception ignored) { }
         scanning = false;
         try { if (advertising && adv != null) adv.stopAdvertising(advCb); } catch (Exception ignored) { }
@@ -188,43 +190,74 @@ final class Ble {
         }
     };
 
-    /** The store changed: announce the new state (a little later, so a burst of changes is one restart). */
+    /**
+     * The store changed (I wrote something, or a meeting brought something new): announce the new state at once,
+     * and go to the phones seen in the last minutes right away instead of waiting for them to notice. This is
+     * what makes a message hop on quickly from phone to phone.
+     */
     void digestMaybeChanged() {
         m.h.post(() -> {
-            if (!running || m.node == null || !m.canAdvertise) return;
-            if (advDigest != null && Arrays.equals(advDigest, m.node.store.digest()) && advVersion == Math.min(0xFFFF, m.updater.files.bestVersion())) return;
-            m.h.removeCallbacks(readvertise);
-            m.h.postDelayed(readvertise, 1_500);
+            if (!running || m.node == null) return;
+            boolean same = advDigest != null && Arrays.equals(advDigest, m.node.store.digest()) && advVersion == Math.min(0xFFFF, m.updater.files.bestVersion());
+            if (same) return;
+            if (m.canAdvertise) { m.h.removeCallbacks(readvertise); m.h.postDelayed(readvertise, 300); }
+            else { advDigest = m.node.store.digest(); advVersion = Math.min(0xFFFF, m.updater.files.bestVersion()); }
+            long cut = System.currentTimeMillis() - RECENT;
+            for (Map.Entry<String, Peer0> e : known.entrySet()) {
+                if (e.getValue().seen > cut && !pending.contains(e.getKey())) pending.add(e.getKey());
+            }
+            pump();
         });
     }
 
     private final Runnable readvertise = this::advertise;
 
     // ---------- looking for others ----------
+    /** Scans in rounds: almost all the time while the app is open, a third of the time in the background (battery). */
     private void scanCycle(int g) {
         if (!running || g != gen) return;
+        boolean open = MainActivity.visible;
         scanner = ad.getBluetoothLeScanner();
-        if (scanner == null) { m.h.postDelayed(() -> scanCycle(g), SCAN_OFF); return; }
+        if (scanner == null) { m.h.postDelayed(() -> scanCycle(g), SCAN_OFF_BG); return; }
         try {
             List<ScanFilter> f = new ArrayList<>();
             f.add(new ScanFilter.Builder().setServiceUuid(new ParcelUuid(SERVICE)).build());
-            ScanSettings ss = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build();
+            ScanSettings ss = new ScanSettings.Builder()
+                .setScanMode(open ? ScanSettings.SCAN_MODE_LOW_LATENCY : ScanSettings.SCAN_MODE_BALANCED).build();
             scanner.startScan(f, ss, scanCb);
             scanning = true;
-        } catch (Exception e) { scanning = false; android.util.Log.w("Tirs", "scan", e); }
+        } catch (Exception e) { scanning = false; m.lastError = "scan: " + e.getMessage(); }
         m.h.postDelayed(() -> {
             if (g != gen) return;
             try { if (scanning) scanner.stopScan(scanCb); } catch (Exception ignored) { }
             scanning = false;
-            m.h.postDelayed(() -> scanCycle(g), client == null ? SCAN_OFF : SCAN_OFF / 2);
-        }, SCAN_ON);
+            m.h.postDelayed(() -> scanCycle(g), MainActivity.visible ? SCAN_OFF_OPEN : SCAN_OFF_BG);
+        }, open ? SCAN_ON_OPEN : SCAN_ON_BG);
     }
 
     private final ScanCallback scanCb = new ScanCallback() {
         @Override public void onScanResult(int type, ScanResult r) { m.h.post(() -> seen(r)); }
         @Override public void onBatchScanResults(List<ScanResult> rs) { for (ScanResult r : rs) m.h.post(() -> seen(r)); }
-        @Override public void onScanFailed(int code) { m.h.post(() -> scanning = false); }
+        @Override public void onScanFailed(int code) { m.h.post(() -> { scanning = false; m.lastError = "scan failed " + code; }); }
     };
+
+    /** What this phone knows about another phone of the network. */
+    private static final class Peer0 {
+        BluetoothDevice dev;
+        long seen, nextTry;
+        int fails;
+        byte[] digest;
+        int version = -1;
+    }
+
+    private final Map<String, Peer0> known = new HashMap<>();
+    private final ArrayDeque<String> pending = new ArrayDeque<>();
+
+    private Peer0 known(String node) {
+        Peer0 k = known.get(node);
+        if (k == null) { k = new Peer0(); known.put(node, k); }
+        return k;
+    }
 
     private void seen(ScanResult r) {
         if (!running || m.node == null) return;
@@ -239,17 +272,52 @@ final class Ble {
             digest = Arrays.copyOfRange(p, 8, 12);
             if (p.length >= 14) peerVersion = (p[12] & 0xFF) << 8 | (p[13] & 0xFF);
             if (peerNode.equals(node)) return;
-        } else peerNode = "?" + r.getDevice().getAddress(); // the answer with the details didn't arrive: try now and then
-        if (digest != null) synchronized (m.near) { m.near.put(peerNode, System.currentTimeMillis()); }
-        if (client != null) return;
+        } else peerNode = "?" + r.getDevice().getAddress(); // the answer with the details didn't arrive
+        Peer0 k = known(peerNode);
+        k.dev = r.getDevice();
+        k.seen = System.currentTimeMillis();
+        k.digest = digest;
+        k.version = peerVersion;
+        if (digest != null) {
+            synchronized (m.near) { m.near.put(peerNode, k.seen); }
+            m.peerSeen(peerNode, r.getRssi());
+        }
+        if (needs(k) && !pending.contains(peerNode)) pending.add(peerNode);
+        pump();
+    }
+
+    /** Is there anything to swap with this phone? (Different messages, or a different app version.) */
+    private boolean needs(Peer0 k) {
+        if (k.digest == null) return true; // can't tell: try (with a longer wait, see pump)
         int myVersion = Math.min(0xFFFF, m.updater.files.bestVersion());
-        boolean differs = digest == null || !Arrays.equals(digest, m.node.store.digest()) || (peerVersion >= 0 && peerVersion != myVersion);
-        Long last = lastSync.get(peerNode);
-        long wait = digest == null ? RESYNC_BLIND : RESYNC;
-        if (!differs || (last != null && System.currentTimeMillis() - last < wait)) return;
-        lastSync.put(peerNode, System.currentTimeMillis());
-        client = new Client(r.getDevice(), peerNode);
-        client.connect();
+        return !Arrays.equals(k.digest, m.node.store.digest()) || (k.version >= 0 && k.version != myVersion);
+    }
+
+    /** Connects to the next phone waiting, one at a time; a phone that failed waits longer each time. */
+    private void pump() {
+        if (!running || client != null || m.node == null) return;
+        long now = System.currentTimeMillis();
+        for (int i = pending.size(); i > 0; i--) {
+            String n = pending.poll();
+            Peer0 k = known.get(n);
+            if (k == null || k.dev == null || now - k.seen > RECENT) continue;
+            if (now < k.nextTry) { pending.add(n); continue; }
+            if (!needs(k) && k.digest != null) continue;
+            k.nextTry = now + (k.digest == null ? RESYNC_BLIND : AGAIN);
+            client = new Client(k.dev, n);
+            client.connect();
+            return;
+        }
+        if (!pending.isEmpty()) { m.h.removeCallbacks(pumpLater); m.h.postDelayed(pumpLater, 2_000); }
+    }
+
+    private final Runnable pumpLater = this::pump;
+
+    void synced(String peerNode, boolean ok) {
+        if (peerNode == null || peerNode.isEmpty()) return;
+        Peer0 k = known(peerNode);
+        if (ok) { k.fails = 0; k.nextTry = System.currentTimeMillis() + AGAIN; k.digest = m.node == null ? null : m.node.store.digest(); }
+        else { k.fails = Math.min(k.fails + 1, 5); k.nextTry = System.currentTimeMillis() + Math.min(60_000L, 4_000L << k.fails); }
     }
 
     // ---------- this phone connects to another (it starts the Sync) ----------
@@ -263,7 +331,7 @@ final class Ble {
         BluetoothGattCharacteristic in;
         Sync sync;
         int mtu = 23;
-        boolean writing, discovered, over;
+        boolean writing, discovered, over, refreshed;
 
         Client(BluetoothDevice d, String peerNode) { dev = d; this.peerNode = peerNode; }
 
@@ -298,7 +366,12 @@ final class Ble {
             m.h.post(() -> {
                 if (over) return;
                 BluetoothGattService s = gatt.getService(SERVICE);
-                if (status != BluetoothGatt.GATT_SUCCESS || s == null) { end(false, "no service"); return; }
+                if (status != BluetoothGatt.GATT_SUCCESS || s == null) {
+                    // Android may remember an old list of services from this address: clear it once and look again
+                    if (!refreshed && refreshCache(gatt)) { refreshed = true; m.h.postDelayed(() -> { if (!over && !gatt.discoverServices()) end(false, "discover"); }, 600); return; }
+                    end(false, "no service");
+                    return;
+                }
                 in = s.getCharacteristic(IN);
                 BluetoothGattCharacteristic out = s.getCharacteristic(OUT);
                 if (in == null || out == null) { end(false, "no chars"); return; }
@@ -316,7 +389,7 @@ final class Ble {
                 if (status != BluetoothGatt.GATT_SUCCESS) { end(false, "subscribe " + status); return; }
                 sync = new Sync(m.node.store, m.node.id(), node, true, new Sync.Out() {
                     @Override public void send(byte[] msg) { q.addAll(Chunks.split(msg, mtu - 3)); writeNext(); }
-                    @Override public void finished(boolean ok, String why) { m.synced(sync.peerUser, ok, why); m.h.postDelayed(() -> end(ok, why), 300); }
+                    @Override public void finished(boolean ok, String why) { m.synced(peerNode, sync.peerUser, ok, why); m.h.postDelayed(() -> end(ok, why), 300); }
                 }, m::arrived).withUpdates(m.updater.files);
                 sync.start();
             });
@@ -358,14 +431,23 @@ final class Ble {
             });
         }
 
+        private boolean refreshCache(BluetoothGatt gatt) {
+            try {
+                java.lang.reflect.Method r = gatt.getClass().getMethod("refresh");
+                return (Boolean) r.invoke(gatt);
+            } catch (Exception e) { return false; }
+        }
+
         void end(boolean ok, String why) {
             if (over) return;
             over = true;
             if (sync != null && !sync.isOver()) sync.stop(false, why);
             try { if (g != null) { g.disconnect(); g.close(); } } catch (Exception ignored) { }
             if (client == this) client = null;
-            if (ok) lastSync.put(peerNode, System.currentTimeMillis());
-            else if (sync == null) lastSync.put(peerNode, System.currentTimeMillis() - RESYNC + 8_000); // retry soon, not at once
+            synced(peerNode, ok);
+            if (sync != null && !sync.peerNode.isEmpty() && !sync.peerNode.equals(peerNode)) synced(sync.peerNode, ok);
+            if (!ok) m.peerFailed(peerNode, why);
+            m.h.postDelayed(Ble.this::pump, 300);
         }
     }
 
@@ -428,7 +510,10 @@ final class Ble {
                         for (byte[] c : Chunks.split(msg, p.mtu - 3)) notifyQ.add(new Object[] { d, c });
                         notifyNext();
                     }
-                    @Override public void finished(boolean ok, String why) { m.synced(p.sync.peerUser, ok, why); }
+                    @Override public void finished(boolean ok, String why) {
+                        m.synced(p.sync.peerNode, p.sync.peerUser, ok, why);
+                        synced(p.sync.peerNode, ok); // it just met me: no need to go back to it at once
+                    }
                 }, m::arrived).withUpdates(m.updater.files);
             });
         }
